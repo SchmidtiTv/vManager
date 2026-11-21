@@ -6,6 +6,7 @@
 
 use assert_cmd::Command;
 use predicates::prelude::*;
+use std::path::Path;
 use vmanager::link;
 
 /// A `vmanager` invocation with a clean environment.
@@ -1416,8 +1417,14 @@ fn a_same_folder_exe_name_collision_names_both_paths_and_exits_with_failure() {
         .assert()
         .code(1)
         .stderr(
-            predicate::str::contains("current\\node.exe")
-                .and(predicate::str::contains("current\\bin\\node.exe")),
+            predicate::str::contains(Path::new("current").join("node.exe").to_string_lossy()).and(
+                predicate::str::contains(
+                    Path::new("current")
+                        .join("bin")
+                        .join("node.exe")
+                        .to_string_lossy(),
+                ),
+            ),
         );
 
     // The link itself is still set — only the shim regeneration failed,
