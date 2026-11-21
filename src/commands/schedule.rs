@@ -1,15 +1,4 @@
-//! `vmanager schedule` — the daily run, registered with Windows Task
-//! Scheduler.
-//!
-//! vManager stays a one-shot command: there is no resident daemon to keep
-//! alive or to restart after a reboot. `schedule install` hands `vmanager run`
-//! to `schtasks.exe`, which is the component Windows already has for exactly
-//! this, and which survives reboots and reports a failed run in its own
-//! history.
-//!
-//! Everything except the actual `schtasks` call is platform independent so it
-//! can be tested anywhere; the call itself is compiled in on Windows and
-//! replaced by a clear error elsewhere.
+//! `vmanager schedule` - the daily run, registered with Windows Task Scheduler via `schtasks.exe`.
 
 use std::io::Write;
 use std::path::Path;
@@ -71,8 +60,7 @@ pub fn run(args: &Args, ctx: &Context) -> Result<()> {
 
 fn install(ctx: &Context, at: &str, name: &str, force: bool) -> Result<()> {
     let exe = std::env::current_exe()?;
-    // An explicit `--config` has to travel with the task: the scheduled run
-    // executes as a service-side login that may not see the same config file.
+    // An explicit `--config` must travel with the task; the scheduled run may not see the same file.
     let command = task_command(&exe, ctx.globals().config.as_deref());
 
     let mut arguments = vec![
@@ -131,10 +119,7 @@ fn status(ctx: &Context, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// The command line Task Scheduler should run.
-///
-/// The executable is quoted because `C:\Program Files\…` is a perfectly normal
-/// place for it to live, and `schtasks` splits `/TR` on spaces otherwise.
+/// The command line Task Scheduler runs; the exe is quoted because `schtasks` splits `/TR` on spaces.
 fn task_command(exe: &Path, config: Option<&Path>) -> String {
     let mut command = format!("\"{}\" run", exe.display());
     if let Some(config) = config {
@@ -187,9 +172,7 @@ fn schtasks(arguments: &[String]) -> Result<String> {
         })?;
 
     if !output.status.success() {
-        // schtasks writes its diagnostics to stderr and says useful things
-        // there ("Access is denied", "The system cannot find the file
-        // specified"), so pass them through rather than inventing a message.
+        // Pass schtasks' stderr through; it already says what went wrong.
         let message = String::from_utf8_lossy(&output.stderr);
         let message = message.trim();
         return Err(Error::Other(anyhow::anyhow!(
@@ -202,8 +185,7 @@ fn schtasks(arguments: &[String]) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Scheduling is Windows-only, so elsewhere say so and point at the local
-/// equivalent rather than pretending to have installed anything.
+/// Scheduling is Windows-only; elsewhere say so rather than pretend to install.
 #[cfg(not(windows))]
 fn schtasks(_arguments: &[String]) -> Result<String> {
     Err(Error::Other(anyhow::anyhow!(

@@ -1,18 +1,4 @@
-//! Finding the version folders under a registered folder and ordering them
-//! oldest to newest.
-//!
-//! A registered folder is the parent of one tool's versions — `Tools\Blender`
-//! containing `4.1`, `4.2`, `4.3`. Each direct child *directory* is a
-//! candidate version; files (including the `.vmversion` archives vManager itself
-//! writes) and symlinks are not.
-//!
-//! Ordering is by the numbers in the folder name: every run of digits becomes
-//! one component, so `4.2` sorts before `4.10` the way a human reads it and
-//! not the way a string comparison would. Names without any digits are not
-//! versions and are left alone — that keeps a stray `current` or `.cache`
-//! folder from being archived. The one exception is a folder where *nothing*
-//! is numbered: there the whole listing falls back to modification time, so
-//! folders that version by date-of-copy still work.
+//! Finding version folders under a registered folder and ordering them oldest to newest.
 
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
@@ -22,43 +8,18 @@ use crate::archive::EXTENSION;
 use crate::error::{Error, Result};
 use crate::link;
 
-/// Name of the per-folder directory [`crate::shim`] writes generated command
-/// shims into. Defined here rather than in `shim.rs` so [`RESERVED_NAMES`]
-/// can use it without `version.rs` depending on `shim.rs` (which itself
-/// depends on `version.rs` for the newest-unpacked-version fallback — a
-/// dependency the other way round would be a cycle).
+/// Name of the per-folder directory shims are written into; defined here to avoid a cycle with `shim.rs`.
 pub const SHIM_DIR_NAME: &str = "shim";
 
-/// Directory names that are never treated as a version, no matter which
-/// branch [`sort`] takes.
-///
-/// `current` is usually skipped earlier as a symlink or junction (see the
-/// "skipping symlink" case in [`list`]), which already covers the common
-/// case in both the numbered and unnumbered branches. But a `current` that
-/// is a plain directory — left over from an older vManager, or created by
-/// hand — and `shim`, which is always a plain directory, only get the
-/// no-digits-means-ignored treatment in the *numbered* branch of [`sort`];
-/// a folder that versions entirely by date has no numbered branch to fall
-/// into, and would otherwise treat either name as just another version to
-/// sweep. This set closes that gap for both branches.
+/// Directory names never treated as a version, so a plain-directory `current` or `shim` is never swept.
 pub const RESERVED_NAMES: &[&str] = &[link::LINK_NAME, SHIM_DIR_NAME];
 
-/// A version number extracted from a folder name.
-///
-/// Comparison is component-wise and numeric: `[4, 2] < [4, 10]`. When one is a
-/// prefix of the other the shorter one is older, so `4.1 < 4.1.1` — which is
-/// what `Vec<u64>` already does.
+/// A version number extracted from a folder name, compared component-wise and numerically.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version(Vec<u64>);
 
 impl Version {
-    /// Pull the version out of a folder name, or `None` when it holds no
-    /// digits at all.
-    ///
-    /// Everything that is not a digit is a separator, so `v4.2`, `4_2`,
-    /// `Blender-4.2` and `2026-08-04` all parse. A run of digits too long for
-    /// a `u64` saturates rather than failing: such a name is not a real
-    /// version number, and saturating keeps ordering total.
+    /// Pull the version out of a folder name, or `None` when it holds no digits.
     pub fn parse(name: &str) -> Option<Self> {
         let mut parts = Vec::new();
         let mut current: Option<u64> = None;
@@ -136,20 +97,15 @@ impl std::fmt::Display for OrderKey {
 /// What a registered folder contains.
 #[derive(Debug, Clone)]
 pub struct Listing {
-    /// Version folders, **oldest first** — so the archiving candidates are at
-    /// the front and the ones to keep are at the back.
+    /// Version folders, **oldest first**.
     pub versions: Vec<VersionFolder>,
-    /// Child directories that hold no version number and were therefore not
-    /// treated as versions. Never archived.
+    /// Child directories with no version number; never archived.
     pub ignored: Vec<PathBuf>,
     /// The key [`Self::versions`] is sorted by.
     pub order: OrderKey,
 }
 
-/// List the version folders directly under `root`, oldest first.
-///
-/// Errors only if `root` cannot be read; an individual entry that cannot be
-/// inspected is skipped with a warning rather than failing the whole sweep.
+/// List the version folders directly under `root`, oldest first; unreadable entries are skipped with a warning.
 pub fn list(root: &Path) -> Result<Listing> {
     if !root.is_dir() {
         return Err(Error::NotFound {
@@ -169,9 +125,7 @@ pub fn list(root: &Path) -> Result<Listing> {
             }
         };
 
-        // `file_type` does not follow links, so a junction or symlink pointing
-        // at a version folder is skipped instead of being archived and then
-        // deleted out from under whatever it points at.
+        // `file_type` does not follow links, so a symlinked version is never archived and deleted.
         let file_type = match entry.file_type() {
             Ok(file_type) => file_type,
             Err(err) => {
@@ -210,8 +164,7 @@ pub fn list(root: &Path) -> Result<Listing> {
 pub struct ArchivedVersion {
     /// Full path to the archive.
     pub path: PathBuf,
-    /// The version's name, with the `.vmversion` extension stripped back off — so an
-    /// archived `4.1` reads as `4.1`, the same as when it was a folder.
+    /// The version's name with the `.vmversion` extension stripped.
     pub name: String,
     /// The version parsed from [`Self::name`], when it has one.
     pub version: Option<Version>,
@@ -219,11 +172,7 @@ pub struct ArchivedVersion {
     pub bytes: u64,
 }
 
-/// List the archives directly under `root`, oldest first.
-///
-/// These are the versions that have already been swept. Read from the
-/// filesystem rather than the database, so an archive still shows up after the
-/// database is deleted — the files are what actually exist.
+/// List the archives under `root`, oldest first, from the filesystem rather than the database.
 pub fn archived(root: &Path) -> Result<Vec<ArchivedVersion>> {
     if !root.is_dir() {
         return Err(Error::NotFound {
@@ -263,13 +212,9 @@ pub fn archived(root: &Path) -> Result<Vec<ArchivedVersion>> {
     Ok(archives)
 }
 
-/// Split the candidates into versions and ignored folders, oldest first.
-///
-/// Split out from [`list`] so the ordering rules can be tested without
-/// touching the filesystem.
+/// Split candidates into versions and ignored folders, oldest first; kept separate from [`list`] for testing.
 fn sort(candidates: Vec<VersionFolder>) -> Listing {
-    // Pulled out before the numbered/unnumbered decision below, so a
-    // reserved name is excluded either way — see [`RESERVED_NAMES`].
+    // Reserved names are excluded before the numbered/unnumbered decision.
     let (candidates, reserved): (Vec<_>, Vec<_>) = candidates
         .into_iter()
         .partition(|entry| !RESERVED_NAMES.contains(&entry.name.as_str()));
@@ -277,8 +222,7 @@ fn sort(candidates: Vec<VersionFolder>) -> Listing {
     let numbered = candidates.iter().any(|entry| entry.version.is_some());
 
     if !numbered {
-        // Nothing is numbered: this folder versions by date, so every
-        // remaining child counts and modification time decides.
+        // Nothing is numbered: modification time decides.
         let mut candidates = candidates;
         candidates.sort_by(|a, b| {
             a.modified
@@ -309,14 +253,11 @@ fn sort(candidates: Vec<VersionFolder>) -> Listing {
     }
 }
 
-/// Order two numbered folders oldest first, breaking version ties by name so
-/// the result is deterministic (`4.1` and `v4.1` both parse to `[4, 1]`).
+/// Order two numbered folders oldest first, breaking ties by name for determinism.
 fn compare(a: &VersionFolder, b: &VersionFolder) -> Ordering {
     match (&a.version, &b.version) {
         (Some(left), Some(right)) => left.cmp(right).then_with(|| a.name.cmp(&b.name)),
-        // `sort` only ever compares entries it has already confirmed are
-        // numbered, so the remaining arms are unreachable in practice; falling
-        // back to the name keeps the ordering total regardless.
+        // Unreachable in practice; the name fallback keeps the ordering total.
         _ => a.name.cmp(&b.name),
     }
 }
@@ -360,8 +301,7 @@ mod tests {
 
     #[test]
     fn versions_compare_numerically_not_lexically() {
-        // The whole point of parsing: "4.10" is newer than "4.9", but sorts
-        // before it as a string.
+        // "4.10" is newer than "4.9" but sorts before it as a string.
         assert!(Version::parse("4.9") < Version::parse("4.10"));
         assert!(Version::parse("1.2") < Version::parse("1.2.1"));
         assert!(Version::parse("2.0") > Version::parse("1.99.99"));
@@ -369,9 +309,7 @@ mod tests {
 
     #[test]
     fn three_component_versions_order_on_the_patch_number() {
-        // Nothing is special about three components — every digit run in the
-        // name becomes one, so patch-level releases order the same way major
-        // ones do, including across a two-digit minor.
+        // Every digit run is a component, so patch releases order like major ones.
         let listing = sort(vec![
             folder("4.10.4", 100),
             folder("4.9.12", 200),
@@ -407,8 +345,7 @@ mod tests {
 
     #[test]
     fn version_order_ignores_modification_time() {
-        // Touching an old folder must not make it look new — this is why the
-        // name is the primary key.
+        // Touching an old folder must not make it look new.
         let listing = sort(vec![folder("1.0", 9_999), folder("2.0", 1)]);
         assert_eq!(names(&listing), ["1.0", "2.0"]);
     }
@@ -440,10 +377,7 @@ mod tests {
 
     #[test]
     fn reserved_names_are_ignored_even_when_nothing_is_numbered() {
-        // The gap this closes: a folder that versions entirely by date has no
-        // numbered sibling to route `current`/`shim` into `ignored` via the
-        // "no digits" rule, so without this they would be swept up as
-        // versions themselves — and, for `shim`, eventually archived away.
+        // Without this, `current`/`shim` in a date-versioned folder would be swept as versions.
         let listing = sort(vec![
             folder("current", 500),
             folder("shim", 50),

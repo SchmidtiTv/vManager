@@ -1,14 +1,4 @@
-//! `.vmanagerversions`: which version of each tool a project directory wants.
-//!
-//! The file is plain TOML, one `<tool> = "<version>"` line per pin, where
-//! `<tool>` is the registered folder's own name (`nodejs`, not
-//! `C:\Tools\nodejs`) so the file stays valid when committed to a repository
-//! and checked out on a machine with the tools installed elsewhere.
-//!
-//! Three readers depend on that shape: `vmanager pin` edits it, `vmanager
-//! run` keeps every pinned version unpacked, and every generated shim parses
-//! it at launch (see `crate::shim`). The shims parse it with a line regex,
-//! not a TOML parser, so [`write`] only ever produces `key = "value"` lines.
+//! `.vmanagerversions`: plain TOML pins keyed by registered folder name, also parsed by shims.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -53,8 +43,7 @@ pub fn parse(content: &str, path: &Path) -> Result<Pins> {
         ))
     })?;
 
-    // Pin files travel with repositories, so a version must name a folder
-    // directly inside the tool's folder — never a path out of it.
+    // Pin files travel with repositories, so a version must not be a path out of the tool's folder.
     match pins.iter().find(|(_, version)| !is_folder_name(version)) {
         Some((tool, version)) => Err(Error::Pin(format!(
             "`{}` pins {tool} to `{version}`, which is not a version folder name",
@@ -64,8 +53,7 @@ pub fn parse(content: &str, path: &Path) -> Result<Pins> {
     }
 }
 
-/// A single path component: not empty, not `.` or `..`, no separators or
-/// drive colon. The shim template applies the same rule at launch.
+/// A single path component; the shim template applies the same rule at launch.
 fn is_folder_name(name: &str) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\\', ':'])
 }
@@ -90,8 +78,7 @@ pub fn write(path: &Path, pins: &Pins) -> Result<()> {
     })
 }
 
-/// A TOML basic string. Folder and version names never hold quotes or
-/// backslashes in practice; escaping them anyway keeps the file parseable.
+/// A TOML basic string; names never hold quotes in practice, but escape anyway.
 fn quote(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }

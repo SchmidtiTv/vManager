@@ -1,11 +1,4 @@
-//! `vmanager use` — point a registered folder's `current` link at one of its
-//! versions.
-//!
-//! This is the one command in vManager that changes something other tools are
-//! meant to read. `<folder>/current` is a stable path: put it on `PATH` once,
-//! and every later `vmanager use` retargets what that path resolves to
-//! without needing a new shell or process to see the change — unlike editing
-//! `PATH` itself, which only a fresh shell would pick up.
+//! `vmanager use` - point a registered folder's `current` link at one of its versions.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -23,11 +16,7 @@ pub struct Args {
     folder: PathBuf,
 
     /// The version to point `current` at [default: show what it is set to]
-    //
-    // Named `target` rather than `version`: clap gives every subcommand its
-    // own `--version`/`-V` flag (`propagate_version = true` on the top-level
-    // `Cli`), and a positional argument called `version` collides with it —
-    // both would share the clap argument id "version".
+    // Named `target`: a positional `version` collides with clap's propagated `--version`.
     #[arg(value_name = "VERSION", conflicts_with = "clear")]
     target: Option<String>,
 
@@ -71,19 +60,13 @@ pub fn run(args: &Args, ctx: &Context) -> Result<()> {
         writeln!(out, "{} -> {version}", target.display())?;
     }
 
-    // The target set behind `current` could have changed shape (a version
-    // with a different `bin\` layout, or a tool that dropped/added a
-    // binary), so the shims are regenerated here rather than left to the
-    // next `run` —
-    // not because retargeting `current` itself needs it: the junction
-    // already makes every existing shim resolve to the new version for free.
+    // Shims are regenerated because the new version may have a different layout of binaries.
     regenerate_shims(ctx, &folder)?;
 
     Ok(())
 }
 
-/// Rebuild `<folder>/shim/` against whatever `current` (or, lacking that,
-/// the newest unpacked version) now contains.
+/// Rebuild `<folder>/shim/` against `current`, or the newest unpacked version.
 pub fn regenerate_shims(ctx: &Context, folder: &std::path::Path) -> Result<()> {
     let db = ctx.open_database()?;
     let hooks = db
@@ -108,10 +91,7 @@ mod tests {
     use super::*;
     use crate::cli::GlobalArgs;
 
-    /// A `Context` whose database lives under `root` rather than the real
-    /// platform data directory — `run` now opens the database (to regenerate
-    /// shims) even when setting a version, not just when it needs to look up
-    /// a hook, so every test driving `run` needs one of these.
+    /// A `Context` with its database under `root` instead of the platform data directory.
     fn ctx(root: &std::path::Path) -> Context {
         let config = root.join("config.toml");
         std::fs::write(
@@ -181,8 +161,7 @@ mod tests {
 
         assert_eq!(link::current(&tool).unwrap().as_deref(), Some("4.2"));
 
-        // Calling it again without a version reports what is current rather
-        // than requiring one.
+        // Without a version it reports what is current.
         run(
             &Args {
                 folder: tool.clone(),

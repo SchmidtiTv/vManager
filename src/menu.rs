@@ -1,11 +1,4 @@
-//! The `vmanager pin` menu, as a pure state machine.
-//!
-//! Two screens: the registered tools, and the versions of the one opened.
-//! [`press`] maps a menu and a key to the next step, and [`render`] maps a
-//! menu to the lines to draw. Neither touches the terminal — raw mode,
-//! reading keys and redrawing live in `commands::pin` — so every navigation
-//! rule is testable without one. This mirrors how [`crate::sweep`] and
-//! [`crate::shim`] keep policy away from I/O.
+//! The `vmanager pin` menu as a pure state machine; terminal I/O lives in `commands::pin`.
 
 /// One version a tool can be pinned to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,8 +33,7 @@ pub struct Menu {
     pub screen: Screen,
 }
 
-/// The keys the menu understands; the terminal driver maps real keys onto
-/// these.
+/// The keys the menu understands; the terminal driver maps real keys onto these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
     Up,

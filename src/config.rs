@@ -1,14 +1,4 @@
-//! Configuration file handling.
-//!
-//! Values are layered lowest to highest precedence:
-//!
-//! 1. the defaults in [`Config`],
-//! 2. the TOML config file,
-//! 3. environment variables (`VMANAGER_*`, declared in [`crate::cli`]),
-//! 4. command line flags.
-//!
-//! A missing config file is not an error — it simply leaves the defaults in
-//! place — but an unreadable or malformed one is.
+//! Configuration layers, lowest to highest: defaults, TOML file, `VMANAGER_*` env vars, CLI flags.
 
 use std::path::{Path, PathBuf};
 
@@ -16,9 +6,7 @@ use serde::Deserialize;
 
 use crate::error::{Error, Result};
 
-/// Qualifier/organization/application triple used to locate platform
-/// directories (`~/.config/vmanager` on Linux, `%APPDATA%\vmanager` on
-/// Windows, `~/Library/Application Support/vmanager` on macOS).
+/// Qualifier/organization/application triple used to locate platform directories.
 const APP_NAME: &str = "vmanager";
 
 /// File name looked up inside the platform config directory.
@@ -33,19 +21,16 @@ pub const DEFAULT_KEEP_VERSIONS: u32 = 2;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
-    /// Directory where vManager keeps its data. Defaults to the platform data
-    /// directory when unset.
+    /// Directory for vManager's data; defaults to the platform data directory.
     pub data_dir: Option<PathBuf>,
 
     /// SQLite database file. Defaults to `vmanager.db` inside `data_dir`.
     pub database: Option<PathBuf>,
 
-    /// Versions of each registered folder to keep unpacked. Defaults to
-    /// [`DEFAULT_KEEP_VERSIONS`].
+    /// Versions of each folder to keep unpacked; defaults to [`DEFAULT_KEEP_VERSIONS`].
     pub keep_versions: Option<u32>,
 
-    /// LZMA2 level used by `vmanager run`. Defaults to
-    /// [`crate::archive::DEFAULT_LEVEL`].
+    /// LZMA2 level for `vmanager run`; defaults to [`crate::archive::DEFAULT_LEVEL`].
     pub compression_level: Option<u32>,
 
     /// Compression threads used by `vmanager run`. Defaults to 1.
@@ -53,8 +38,7 @@ pub struct Config {
 }
 
 impl Config {
-    /// The config file path, honouring an explicit `--config`/`VMANAGER_CONFIG`
-    /// override before falling back to the platform config directory.
+    /// The config file path; an explicit override wins over the platform directory.
     pub fn resolve_path(explicit: Option<&Path>) -> Result<PathBuf> {
         match explicit {
             Some(path) => Ok(path.to_path_buf()),
@@ -62,10 +46,7 @@ impl Config {
         }
     }
 
-    /// Load the config file, falling back to defaults when it does not exist.
-    ///
-    /// Returns the config together with the path it was (or would have been)
-    /// read from, so commands can report where a value came from.
+    /// Load the config file, or defaults when missing; also returns the path read.
     pub fn load(explicit: Option<&Path>) -> Result<(Self, PathBuf)> {
         let path = Self::resolve_path(explicit)?;
 
@@ -92,11 +73,7 @@ impl Config {
         Ok((config, path))
     }
 
-    /// How many versions to keep unpacked.
-    ///
-    /// Zero is rejected rather than clamped: it would mean "archive every
-    /// version", which is never what someone means by a *keep* count, and
-    /// silently correcting it would hide the typo.
+    /// How many versions to keep unpacked; zero is rejected, not clamped, so a typo is not hidden.
     pub fn keep_versions(&self) -> Result<u32> {
         match self.keep_versions {
             Some(0) => Err(Error::Other(anyhow::anyhow!(
@@ -176,9 +153,7 @@ mod tests {
     fn default_path_lives_in_the_config_dir() {
         let path = Config::resolve_path(None).unwrap();
 
-        // The layout below the config dir is platform-specific — Windows adds
-        // its own `config` subfolder — so assert on the parts that hold
-        // everywhere rather than on a fixed tail.
+        // The layout below the config dir is platform-specific; assert only on shared parts.
         assert_eq!(path.file_name().unwrap(), "config.toml", "got {path:?}");
         assert!(
             path.components().any(|part| part.as_os_str() == "vmanager"),
@@ -250,8 +225,7 @@ mod tests {
         };
         assert_eq!(explicit.keep_versions().unwrap(), 4);
 
-        // Keeping zero versions would archive every copy of a tool, which is
-        // never what the key means — better to complain than to guess.
+        // Zero would archive every copy; complain rather than guess.
         let zero = Config {
             keep_versions: Some(0),
             ..Config::default()

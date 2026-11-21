@@ -1,11 +1,4 @@
-//! `vmanager hook` — pre-hooks run by a command shim before its real exe.
-//!
-//! A hook is keyed by `(folder, command)`, not by command name alone: the
-//! same command name (`node`) can exist under two different registered
-//! folders with two different hooks. Setting or clearing a hook here does
-//! not require the shim to exist yet — see `shim.rs`'s [`crate::shim::Repatch`]
-//! — but when it *does* already exist, the change is applied to it right
-//! away rather than waiting for the next `use`/`run`/`shim regenerate`.
+//! `vmanager hook` - pre-hooks a command shim runs before its real exe.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -149,9 +142,7 @@ fn list(ctx: &Context, folder: Option<&Path>) -> Result<()> {
     Ok(())
 }
 
-/// Resolve `path` and confirm it is a file that exists — a hook that
-/// silently points nowhere is a loud problem later, at the worst possible
-/// time (mid-launch, inside the shim), rather than now.
+/// Resolve `path` and confirm it is an existing file, so a bad hook fails now, not mid-launch.
 fn canonical_file(path: &Path) -> Result<PathBuf> {
     let canonical = path.canonicalize().map_err(|err| {
         if err.kind() == std::io::ErrorKind::NotFound {

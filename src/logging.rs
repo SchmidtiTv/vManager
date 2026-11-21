@@ -1,7 +1,4 @@
-//! Diagnostic logging setup.
-//!
-//! Logs go to stderr so that stdout stays clean for machine-readable output;
-//! `vmanager list > versions.txt` should never pick up a log line.
+//! Diagnostic logging setup; logs go to stderr to keep stdout clean.
 
 use crate::cli::GlobalArgs;
 
@@ -10,10 +7,7 @@ use tracing_subscriber::EnvFilter;
 /// Environment variable that overrides the `-v`/`-q` derived filter.
 const FILTER_ENV: &str = "RUST_LOG";
 
-/// Install the global tracing subscriber.
-///
-/// Called once from `main`; a second call is a no-op rather than a panic so
-/// that tests and embedders can be relaxed about ordering.
+/// Install the global tracing subscriber; a second call is a no-op.
 pub fn init(globals: &GlobalArgs) {
     let filter = match EnvFilter::try_from_env(FILTER_ENV) {
         Ok(filter) => filter,

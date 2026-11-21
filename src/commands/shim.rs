@@ -1,11 +1,4 @@
-//! `vmanager shim` — inspect and rebuild the generated command shims under
-//! each registered folder's `shim\`.
-//!
-//! Day to day, shims are kept current automatically: `vmanager use` and
-//! `vmanager run` regenerate a folder's shims after they touch it (see
-//! `commands/use.rs` and `commands/run.rs`). `shim regenerate` exists for
-//! recovery — a `shim\` that was hand-edited into a bad state, or one that
-//! needs rebuilding without switching versions or running a sweep.
+//! `vmanager shim` - inspect and rebuild generated command shims.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -47,9 +40,7 @@ pub fn run(args: &Args, ctx: &Context) -> Result<()> {
     }
 }
 
-/// The folders this invocation should act on. `--folder` need not be
-/// registered — same "try it before committing" allowance as `vmanager run
-/// --folder` and `vmanager list --folder`.
+/// The folders to act on; `--folder` need not be registered.
 fn targets(db: &Database, folder: &[PathBuf]) -> Result<Vec<PathBuf>> {
     if folder.is_empty() {
         return Ok(db

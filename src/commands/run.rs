@@ -1,9 +1,4 @@
-//! `vmanager run` — the daily sweep over every registered folder.
-//!
-//! One folder failing does not stop the others: a disconnected drive should
-//! not leave the rest of the tools ungroomed. Failures are collected, reported
-//! at the end and turned into a non-zero exit code, which is what makes a
-//! failed scheduled run visible in Task Scheduler's history.
+//! `vmanager run` - the daily sweep; one folder failing does not stop the others.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -58,8 +53,7 @@ struct Totals {
     archived: u64,
     planned: u64,
     skipped: u64,
-    /// Versions that aged out of the newest few but stay unpacked because a
-    /// `.vmanagerversions` still pins them.
+    /// Versions that aged out of the newest few but a `.vmanagerversions` still pins.
     protected: u64,
     failed: u64,
     freed: u64,
@@ -80,8 +74,7 @@ pub fn run(args: &Args, ctx: &Context) -> Result<()> {
         keep_source: args.keep_source,
     };
 
-    // Validated before any folder is touched, so a typo in the config file is
-    // an error rather than a sweep that used a surprising number.
+    // Validated before any folder is touched, so a config typo is an error, not a surprising sweep.
     let default_keep = config.keep_versions()?;
 
     let targets = targets(args, &db)?;
@@ -94,16 +87,14 @@ pub fn run(args: &Args, ctx: &Context) -> Result<()> {
         return Ok(());
     }
 
-    // Read before any folder is touched: a pin file that cannot be parsed
-    // means nobody knows what it protects, so nothing is archived at all.
+    // Read before any folder is touched: an unparseable pin file means nothing may be archived.
     let pinned = pinned_versions(&db, args.dry_run)?;
     let no_pins = HashMap::new();
 
     let mut totals = Totals::default();
 
     for target in &targets {
-        // `--keep` is a deliberate override for this run; without it the
-        // folder's own setting wins, and only then the configured default.
+        // `--keep` overrides this run; otherwise the folder's own setting wins over the config default.
         let keep = args
             .keep
             .or_else(|| target.record.as_ref().and_then(|record| record.keep))
@@ -115,12 +106,7 @@ pub fn run(args: &Args, ctx: &Context) -> Result<()> {
 
         match sweep_folder(ctx, &db, target, keep, &options, pins, &mut totals) {
             Ok(()) => {
-                // Not under `--dry-run`, which must leave the disk exactly
-                // as it found it. Regenerated even when nothing was
-                // archived this run: the active version could have been
-                // swept out from under `current` by an earlier `--keep`
-                // change or a manual archive, and this is the one place
-                // that notices and recovers from that on its own.
+                // Regenerated even if nothing was archived: `current` may have been swept out from under.
                 if !args.dry_run
                     && let Err(err) = regenerate_shims(ctx, &db, target)
                 {
@@ -157,12 +143,7 @@ struct Target {
     record: Option<FolderRecord>,
 }
 
-/// The folders this invocation should sweep.
-///
-/// `--folder` may name a folder that was never registered — handy for trying
-/// the sweep on something before committing to it — so a missing registry row
-/// is not an error, it just means no per-folder `keep` and no back-reference
-/// on the archives.
+/// The folders to sweep; `--folder` may name an unregistered one, which just has no `keep` or back-reference.
 fn targets(args: &Args, db: &Database) -> Result<Vec<Target>> {
     if args.folder.is_empty() {
         return Ok(db
@@ -188,11 +169,7 @@ fn targets(args: &Args, db: &Database) -> Result<Vec<Target>> {
 /// Version name to the pin files pinning it, for one tool.
 type ToolPins = HashMap<String, Vec<PathBuf>>;
 
-/// Every version a remembered `.vmanagerversions` pins, keyed by tool name.
-///
-/// A pin file that no longer exists belonged to a project that is gone, so
-/// it is forgotten with a warning (except under `--dry-run`, which changes
-/// nothing). One that exists but cannot be read is an error.
+/// Every version a remembered `.vmanagerversions` pins, keyed by tool; a pin file that is gone is forgotten.
 fn pinned_versions(db: &Database, dry_run: bool) -> Result<HashMap<String, ToolPins>> {
     let mut pinned: HashMap<String, ToolPins> = HashMap::new();
     for path in db.pin_files()? {
@@ -264,8 +241,7 @@ fn sweep_folder(
     // Not under `--dry-run`, which must leave the disk exactly as it found it.
     if !options.dry_run {
         for renamed in sweep::rename_legacy_archives(&target.path)? {
-            // A database problem is a warning, as in `record`: the file on
-            // disk already has its new name.
+            // A database problem is only a warning; the file already has its new name.
             if let Err(err) = db.rename_archive(&renamed.from, &renamed.to) {
                 tracing::warn!(error = %err, archive = %renamed.to.display(), "archive renamed but its record could not be updated");
             }
@@ -347,8 +323,7 @@ fn sweep_folder(
     Ok(())
 }
 
-/// Rebuild a target's `shim\` against whatever `current` (or, lacking that,
-/// the newest unpacked version) now contains.
+/// Rebuild a target's `shim\` against `current`, or the newest unpacked version.
 fn regenerate_shims(ctx: &Context, db: &Database, target: &Target) -> Result<()> {
     let hooks = db
         .hooks_for_folder(&target.path)?
@@ -367,12 +342,7 @@ fn regenerate_shims(ctx: &Context, db: &Database, target: &Target) -> Result<()>
     Ok(())
 }
 
-/// Save the archive to the database.
-///
-/// A database problem is a warning rather than a failure: the archive is
-/// already on disk and the folder it replaced is already gone, so failing the
-/// sweep at this point would help nobody. The files are the source of truth;
-/// the database only records them.
+/// Save the archive to the database; a failure only warns, since the files are the source of truth.
 fn record(db: &Database, summary: &crate::archive::Summary, target: &Target) {
     let folder_id = target.record.as_ref().map(|record| record.id);
     match db.record_archive(summary, folder_id) {

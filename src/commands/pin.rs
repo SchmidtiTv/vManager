@@ -1,10 +1,4 @@
-//! `vmanager pin` — choose which version of each registered tool the current
-//! directory uses, saved in `./.vmanagerversions`.
-//!
-//! Without arguments it opens an arrow-key menu (see [`crate::menu`] for its
-//! rules; this module only drives the terminal). With arguments it pins or
-//! clears one tool directly. Either way the shims pick the pin up at launch,
-//! and `vmanager run` keeps every pinned version unpacked.
+//! `vmanager pin` - choose which version of each tool the current directory uses.
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -32,9 +26,7 @@ pub struct Args {
     tool: Option<String>,
 
     /// The version to pin [default: show the current pin]
-    //
-    // Named `target` for the same reason as in `vmanager use`: a positional
-    // called `version` collides with clap's own `--version`.
+    // Named `target`: a positional `version` collides with clap's `--version`.
     #[arg(value_name = "VERSION", requires = "tool", conflicts_with = "clear")]
     target: Option<String>,
 
@@ -198,8 +190,7 @@ fn interactive(
     Ok(())
 }
 
-/// Every registered folder by name. Two folders with the same name would be
-/// indistinguishable in a pin file, so that is an error naming both.
+/// Every registered folder by name; duplicate names are an error since a pin file could not tell them apart.
 fn registered_tools(folders: Vec<FolderRecord>) -> Result<Vec<Tool>> {
     let mut tools: Vec<Tool> = Vec::new();
     for record in folders {
@@ -224,8 +215,7 @@ fn registered_tools(folders: Vec<FolderRecord>) -> Result<Vec<Tool>> {
     Ok(tools)
 }
 
-/// Every version of the tool in `folder`, unpacked or archived, oldest first.
-/// A version that is both (archived with `--keep-source`) counts as unpacked.
+/// Every version of the tool in `folder`, oldest first; one both archived and unpacked counts as unpacked.
 fn version_choices(folder: &Path) -> Result<Vec<VersionChoice>> {
     let mut found: Vec<(Option<Version>, VersionChoice)> = version::list(folder)?
         .versions
@@ -257,8 +247,7 @@ fn version_choices(folder: &Path) -> Result<Vec<VersionChoice>> {
     Ok(found.into_iter().map(|(_, choice)| choice).collect())
 }
 
-/// The pin file's existing entries with the menu's choices applied on top.
-/// Entries for tools that are not registered here are kept as they were.
+/// The pin file's entries with the menu's choices applied; unregistered tools are kept as they were.
 fn merge(pins: Pins, chosen: &[ToolChoice]) -> Pins {
     chosen.iter().fold(pins, |mut merged, choice| {
         match &choice.pinned {
@@ -287,8 +276,7 @@ fn save(db: &Database, pin_path: &Path, pins: &Pins) -> Result<()> {
     db.add_pin_file(pin_path)
 }
 
-/// Raw mode for as long as this lives. Dropping it restores the terminal on
-/// every exit path, including errors.
+/// Raw mode for as long as this lives; dropping it restores the terminal on every exit path.
 struct RawMode;
 
 impl RawMode {
@@ -343,8 +331,7 @@ fn choose(start: Menu, title: &str, colorize: bool) -> Result<Option<Vec<ToolCho
     }
 }
 
-/// Block until a key the menu understands is pressed. Ctrl+C is reported as
-/// [`Error::Interrupted`], since raw mode delivers it as a key, not a signal.
+/// Block until a key the menu understands is pressed; raw mode delivers Ctrl+C as a key.
 fn read_key() -> Result<Key> {
     loop {
         // Windows reports releases as well as presses; only presses count.
@@ -374,9 +361,7 @@ fn read_key() -> Result<Key> {
     }
 }
 
-/// Redraw the menu over the `previous` lines drawn last time: move the
-/// cursor back up, clear to the end of the screen, write every line again.
-/// Returns how many lines are now on screen.
+/// Redraw the menu over the `previous` lines drawn last time; returns the new line count.
 fn draw(
     out: &mut impl Write,
     title: &str,

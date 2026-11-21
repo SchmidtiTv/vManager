@@ -1,10 +1,4 @@
-//! `vmanager list` — what each registered folder currently holds.
-//!
-//! One line per version, oldest first, whether it is still unpacked or has
-//! already been swept into a `.vmversion`. The listing is built from the filesystem;
-//! the database is consulted only for what a `.vmversion` cannot tell you by looking
-//! at it — how large the version was before compression, and when it was
-//! archived. An archive with no record still appears, just with less detail.
+//! `vmanager list` - what each registered folder holds, unpacked or archived.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -32,8 +26,7 @@ pub struct Args {
 }
 
 impl Args {
-    /// Whether the state filters let this entry through. With neither flag
-    /// given, everything is shown.
+    /// Whether the state filters let this entry through.
     fn shows(&self, entry: &Entry) -> bool {
         match entry.detail {
             Detail::Unpacked => !self.archived,
@@ -52,8 +45,7 @@ struct Entry {
 enum Detail {
     /// Still a folder on disk.
     Unpacked,
-    /// Compressed to a `.vmversion`. The original size and file count are known only
-    /// when the database still has the record.
+    /// Compressed to a `.vmversion`; original size is known only if the database has the record.
     Archived {
         bytes: u64,
         original: Option<(u64, u64)>,
@@ -95,16 +87,14 @@ pub fn run(args: &Args, ctx: &Context) -> Result<()> {
 
         let entries = match entries(&db, path) {
             Ok(entries) => entries,
-            // A registered folder can disappear — an unplugged drive, an
-            // uninstalled tool — and that should not end the listing.
+            // A registered folder can disappear (unplugged drive) without ending the listing.
             Err(err) => {
                 writeln!(out, "{}  keep {keep}  unavailable: {err}", path.display())?;
                 continue;
             }
         };
 
-        // Counted before filtering: `--archived` narrows which lines are shown,
-        // it does not change how many versions the folder actually has.
+        // Counted before filtering: `--archived` narrows the lines, not the version count.
         let unpacked = entries
             .iter()
             .filter(|entry| matches!(entry.detail, Detail::Unpacked))
@@ -122,9 +112,7 @@ pub fn run(args: &Args, ctx: &Context) -> Result<()> {
             continue;
         }
 
-        // Read once per folder rather than once per entry: a link that has
-        // gone stale (its version since archived) still names a version, and
-        // that name only needs comparing against what is actually shown.
+        // Read once per folder; a stale link still names a version to compare against.
         let current = link::current(path)?;
 
         let width = shown
@@ -187,8 +175,7 @@ fn entries(db: &Database, folder: &std::path::Path) -> Result<Vec<Entry>> {
         });
     }
 
-    // Oldest first, matching the order the sweep works through them, so the
-    // archives sit above the versions still on disk.
+    // Oldest first, matching sweep order.
     entries.sort_by(|a, b| a.version.cmp(&b.version).then_with(|| a.name.cmp(&b.name)));
     Ok(entries)
 }

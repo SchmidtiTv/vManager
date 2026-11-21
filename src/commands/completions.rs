@@ -1,13 +1,4 @@
-//! `vmanager completions` — the shell completion script, on stdout.
-//!
-//! The script is generated from the very same clap definition the binary
-//! parses with, so it cannot drift: a new subcommand or flag is completable the
-//! moment it is added, without anyone remembering to update a checked-in
-//! script.
-//!
-//! Nothing here reads the config file or the database. That is deliberate —
-//! completions have to work on a machine where vManager has not been set up
-//! yet, which is exactly when a shell profile first runs this command.
+//! `vmanager completions` - the shell completion script, on stdout.
 
 use std::io::Write;
 
@@ -32,7 +23,7 @@ Start a new shell afterwards; the script is read once, at startup.
 Written to stdout, so it can be piped somewhere else or eval'd directly:
   eval \"$(vmanager completions bash)\"
 
-Rerun this after upgrading vmanager — the script describes the commands of the
+Rerun this after upgrading vmanager - the script describes the commands of the
 version that produced it.";
 
 #[derive(Debug, clap::Args)]
@@ -46,9 +37,7 @@ pub struct Args {
 pub fn run(args: &Args, _ctx: &Context) -> Result<()> {
     let shell = match args.shell {
         Some(shell) => shell,
-        // `$SHELL` is not set under PowerShell, and is the *login* shell rather
-        // than the current one elsewhere, so a wrong guess is possible — name
-        // the shell explicitly and it is never consulted.
+        // `$SHELL` can be unset or the login shell, so a guess may be wrong.
         None => Shell::from_env().ok_or_else(|| {
             Error::Other(anyhow::anyhow!(
                 "could not tell which shell this is; name it, e.g. \
@@ -59,9 +48,7 @@ pub fn run(args: &Args, _ctx: &Context) -> Result<()> {
 
     let script = generate(shell);
 
-    // Buffered rather than written through clap_complete, which panics on a
-    // write error. `vmanager completions bash | head` should end quietly, the
-    // way every other command does.
+    // Buffered: clap_complete panics on write errors, and `| head` must end quietly.
     std::io::stdout().lock().write_all(&script)?;
     Ok(())
 }
@@ -80,8 +67,7 @@ fn generate(shell: Shell) -> Vec<u8> {
 mod tests {
     use super::*;
 
-    /// Every shell clap_complete knows about, so a new one cannot be added
-    /// upstream and silently go untested here.
+    /// Every shell clap_complete knows, so an upstream addition cannot go untested.
     fn every_shell() -> Vec<Shell> {
         use clap::ValueEnum;
         Shell::value_variants().to_vec()

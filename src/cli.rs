@@ -1,8 +1,4 @@
-//! Command line surface: the parser, the global flags and the subcommand list.
-//!
-//! Everything a user can type is declared here; the actual work lives in
-//! [`crate::commands`]. Adding a subcommand means adding a variant to
-//! [`Command`] and a module under `commands/`.
+//! Command line surface: parser, global flags and subcommand list.
 
 use std::io::IsTerminal;
 use std::path::PathBuf;
@@ -111,10 +107,7 @@ pub enum ColorChoice {
 }
 
 impl ColorChoice {
-    /// Resolve the choice against the environment and the actual stream.
-    ///
-    /// `NO_COLOR` wins over `auto` but not over an explicit `--color always`,
-    /// which matches the convention at <https://no-color.org>.
+    /// `NO_COLOR` wins over `auto` but not over an explicit `--color always`.
     pub fn should_colorize(self) -> bool {
         match self {
             ColorChoice::Always => true,

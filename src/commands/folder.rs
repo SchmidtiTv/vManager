@@ -1,7 +1,4 @@
-//! `vmanager folder` — the registry of folders that `vmanager run` sweeps.
-//!
-//! A registered folder is the parent of one tool's versions, not a version
-//! itself: register `C:\Tools\Blender`, which holds `4.1`, `4.2` and `4.3`.
+//! `vmanager folder` - the registry of folders that `vmanager run` sweeps.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -47,15 +44,12 @@ pub fn run(args: &Args, ctx: &Context) -> Result<()> {
 }
 
 fn add(ctx: &Context, folder: &Path, keep: Option<u32>) -> Result<()> {
-    // Canonicalized on the way in: the same folder reached by two spellings
-    // must not become two registrations, each sweeping the other's versions.
+    // Canonicalized so two spellings of one folder are not two registrations.
     let path = archive::canonical_dir(folder)?;
     let db = ctx.open_database()?;
     let (_, inserted) = db.add_folder(&path, keep)?;
 
-    // Created empty, alongside the version folders, so the folder is ready
-    // for `vmanager use`/`vmanager run` to populate the moment either runs —
-    // and so the path exists for a user to put on `PATH` right away.
+    // Created empty so the folder is ready for use/run and for `PATH`.
     shim::ensure_dir(&path)?;
 
     if ctx.is_quiet() {
@@ -88,8 +82,7 @@ fn add(ctx: &Context, folder: &Path, keep: Option<u32>) -> Result<()> {
 fn remove(ctx: &Context, folder: &Path) -> Result<()> {
     let db = ctx.open_database()?;
 
-    // Unregistering must keep working after the folder itself is gone, so fall
-    // back to the path as typed when it can no longer be canonicalized.
+    // Fall back to the path as typed when the folder is gone.
     let path = archive::canonical_dir(folder).unwrap_or_else(|_| folder.to_path_buf());
     let record = match db.remove_folder(&path) {
         Err(crate::Error::NotFound { .. }) if path != folder => db.remove_folder(folder)?,

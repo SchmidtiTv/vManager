@@ -1,5 +1,4 @@
-//! Binary entry point. `vman` (`src/bin/vman.rs`) is the same program under
-//! a shorter name; both hand over to [`vmanager::main`].
+//! Binary entry point; `vman` is the same program under a shorter name.
 
 use std::process::ExitCode;
 

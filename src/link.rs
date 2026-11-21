@@ -1,32 +1,13 @@
-//! The `current` link: a directory junction (Windows) or symlink (Unix) at
-//! `<folder>/current`, pointing at whichever version [`crate::commands::r#use`]
-//! last selected.
-//!
-//! [`crate::version::list`] already treats a symlinked or junctioned child as
-//! not a version — see its "skipping symlink" case — so `current` living
-//! beside the real version folders is never mistaken for one of them,
-//! archived or swept along with the rest.
-//!
-//! A junction rather than a Windows symlink on that platform: a symlink to a
-//! directory needs Developer Mode or an elevated prompt, a junction needs
-//! neither, and both resolve identically for anything that just reads through
-//! `current`.
+//! The `current` link: a junction (Windows) or symlink (Unix) at `<folder>/current`.
 
 use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 
-/// Name of the link `use` writes and `list` looks for inside a registered
-/// folder.
+/// Name of the link `use` writes and `list` looks for.
 pub const LINK_NAME: &str = "current";
 
-/// Point `<folder>/current` at `<folder>/<version>`, replacing whatever it
-/// pointed at before.
-///
-/// `version` must already be a folder sitting directly under `folder` —
-/// pointing `current` at something that is not there yet would make every
-/// reader of the link see a dangling path instead of an error here, where the
-/// mistake was actually made.
+/// Point `<folder>/current` at `<folder>/<version>`; the version must already exist so a typo errors here.
 pub fn set(folder: &Path, version: &str) -> Result<PathBuf> {
     let target = folder.join(version);
     if !target.is_dir() {
@@ -42,12 +23,7 @@ pub fn set(folder: &Path, version: &str) -> Result<PathBuf> {
     Ok(link)
 }
 
-/// The version name `<folder>/current` points at, or `None` when there is no
-/// link.
-///
-/// The target need not still exist — a version that has since been archived
-/// still reports the name it was set to, so callers can say what is stale
-/// rather than silently going quiet.
+/// The version name `current` points at, or `None`; the target may be gone (archived), so callers can flag it stale.
 pub fn current(folder: &Path) -> Result<Option<String>> {
     let link = folder.join(LINK_NAME);
     match std::fs::read_link(&link) {
@@ -62,8 +38,7 @@ pub fn current(folder: &Path) -> Result<Option<String>> {
     }
 }
 
-/// Remove `<folder>/current`, if it exists. Returns whether there was
-/// anything to remove.
+/// Remove `<folder>/current`; returns whether there was anything to remove.
 pub fn clear(folder: &Path) -> Result<bool> {
     let link = folder.join(LINK_NAME);
     let existed = std::fs::symlink_metadata(&link).is_ok();
@@ -71,10 +46,7 @@ pub fn clear(folder: &Path) -> Result<bool> {
     Ok(existed)
 }
 
-/// Remove whatever sits at `link`, if anything. [`set`] calls this on a
-/// possibly-stale link before replacing it, so it has to cope with a link
-/// left over from an earlier version of this tool as readily as with nothing
-/// there at all.
+/// Remove whatever sits at `link`; must cope with stale links left by earlier versions.
 fn clear_at(link: &Path) -> Result<()> {
     match std::fs::symlink_metadata(link) {
         Ok(_) => remove(link),
@@ -85,8 +57,7 @@ fn clear_at(link: &Path) -> Result<()> {
 
 #[cfg(unix)]
 fn remove(link: &Path) -> Result<()> {
-    // A directory symlink on Unix is removed the same way any symlink is;
-    // `remove_dir` would refuse it, expecting a real directory.
+    // `remove_dir` would refuse a directory symlink on Unix.
     std::fs::remove_file(link)?;
     Ok(())
 }
@@ -99,21 +70,14 @@ fn create(target: &Path, link: &Path) -> Result<()> {
 
 #[cfg(windows)]
 fn remove(link: &Path) -> Result<()> {
-    // A junction is a directory-typed reparse point; removing it the way a
-    // real directory is removed drops the reparse point without touching
-    // whatever it pointed at.
+    // Removing a junction like a directory drops the reparse point, not its target.
     std::fs::remove_dir(link)?;
     Ok(())
 }
 
 #[cfg(windows)]
 fn create(target: &Path, link: &Path) -> Result<()> {
-    // No `std::fs` call creates a junction, and a Windows *symlink* to a
-    // directory needs Developer Mode or an elevated prompt that a background
-    // sweep cannot assume. `mklink /J` is the one thing on every Windows
-    // install that makes one without either — the same reasoning that has
-    // `schedule.rs` shell out to `schtasks` for the piece only the platform
-    // itself can do.
+    // A Windows symlink needs Developer Mode or elevation; `mklink /J` needs neither.
     let output = std::process::Command::new("cmd")
         .arg("/C")
         .arg("mklink")

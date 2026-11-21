@@ -1,8 +1,4 @@
-//! End-to-end tests driving the built binary the way a user would.
-//!
-//! Every test that touches configuration passes an explicit `--config` inside a
-//! temporary directory, so the suite never reads or writes the real
-//! `~/.config/vmanager`.
+//! End-to-end tests driving the built binary; every config lives in a temp dir, never the real one.
 
 use assert_cmd::Command;
 use predicates::prelude::*;
@@ -93,8 +89,7 @@ fn completions_do_not_need_a_usable_config() {
     let config = dir.path().join("config.toml");
     std::fs::write(&config, "this is not: valid toml\n").unwrap();
 
-    // A shell profile runs this at startup; a broken config must not break the
-    // shell, and `list` next door proves the file really is unusable.
+    // A shell profile runs this at startup, so a broken config must not break it.
     vmanager()
         .args(["completions", "bash", "--config"])
         .arg(&config)
@@ -129,8 +124,7 @@ fn the_config_environment_variable_is_honoured() {
     let path = dir.path().join("from-env.toml");
     std::fs::write(&path, "keep_versions = 0\n").unwrap();
 
-    // A file only VMANAGER_CONFIG points at still has to be read: the sweep
-    // rejects the bad value rather than running with the default.
+    // A file only VMANAGER_CONFIG points at must still be read and rejected.
     vmanager()
         .env("VMANAGER_CONFIG", &path)
         .arg("run")
@@ -198,13 +192,11 @@ fn logs_go_to_stderr_not_stdout() {
         .stderr(predicate::str::contains("no config file"));
 }
 
-/// A config file pointing every data path at a throwaway directory, so these
-/// tests never touch the real database.
+/// A config file pointing every data path at a throwaway directory.
 fn isolated() -> (tempfile::TempDir, std::path::PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config.toml");
-    // A TOML *literal* string (single quotes) — a basic string would treat the
-    // backslashes in a Windows path as escape sequences and fail to parse.
+    // A TOML literal string: a basic string would treat Windows backslashes as escapes.
     std::fs::write(
         &config,
         format!("data_dir = '{}'\n", dir.path().join("data").display()),
@@ -212,8 +204,6 @@ fn isolated() -> (tempfile::TempDir, std::path::PathBuf) {
     .unwrap();
     (dir, config)
 }
-
-// --- managing versions -----------------------------------------------------
 
 /// A tool folder holding one subfolder per version, each with a file in it.
 fn tool_folder(root: &std::path::Path, name: &str, versions: &[&str]) -> std::path::PathBuf {
@@ -250,8 +240,7 @@ fn registering_a_folder_and_sweeping_it_archives_the_oldest_versions() {
         .stdout(predicate::str::contains("archived 4.2"))
         .stdout(predicate::str::contains("2 archived"));
 
-    // The two oldest are now archives; the two newest are untouched. Note that
-    // 4.10 is kept and 4.2 is not: the ordering is numeric, not alphabetic.
+    // 4.10 is kept and 4.2 is not: the ordering is numeric.
     assert!(tool.join("4.1.vmversion").is_file());
     assert!(tool.join("4.2.vmversion").is_file());
     assert!(!tool.join("4.1").exists());
@@ -289,8 +278,7 @@ fn a_second_sweep_has_nothing_left_to_do() {
         .success()
         .stdout(predicate::str::contains("1 archived"));
 
-    // The .vmversion left behind must not be mistaken for a version folder, so the
-    // daily run settles instead of eating a version every day.
+    // The leftover .vmversion must not be mistaken for a version, or each run would eat another.
     vmanager()
         .args(["run", "--config"])
         .arg(&config)
@@ -380,7 +368,7 @@ fn keep_is_taken_from_the_flag_then_the_folder_then_the_config() {
         .stdout(predicate::str::contains("keeping 1"))
         .stdout(predicate::str::contains("3 version(s) would be archived"));
 
-    // …and an explicit --keep beats both.
+    // ...and an explicit --keep beats both.
     vmanager()
         .args(["run", "--dry-run", "--keep", "2", "--config"])
         .arg(&config)
@@ -560,12 +548,10 @@ fn one_broken_folder_does_not_stop_the_others() {
             .assert()
             .success();
     }
-    // `remove_dir_all`, not `remove_dir`: `folder add` now also creates an
-    // (empty) `shim\` inside it, so the folder is no longer empty itself.
+    // `remove_dir_all`: `folder add` creates an empty `shim\` inside.
     std::fs::remove_dir_all(&gone).unwrap();
 
-    // The missing folder fails the run, but only after the healthy one has
-    // been swept — a disconnected drive must not strand every other tool.
+    // The missing folder fails the run only after the healthy one is swept.
     vmanager()
         .args(["run", "--config"])
         .arg(&config)
@@ -621,7 +607,7 @@ fn sweeping_an_unregistered_folder_works_without_registering_it() {
         .success()
         .stdout(predicate::str::contains("1 archived"));
 
-    // Sweeping without registering leaves the registry empty…
+    // Sweeping without registering leaves the registry empty...
     vmanager()
         .args(["list", "--config"])
         .arg(&config)
@@ -629,7 +615,7 @@ fn sweeping_an_unregistered_folder_works_without_registering_it() {
         .success()
         .stdout(predicate::str::contains("no folders registered yet"));
 
-    // …but the archive is still on disk and the folder still gone.
+    // ...but the archive is still on disk and the folder still gone.
     assert!(tool.join("1.0.vmversion").is_file());
     assert!(!tool.join("1.0").exists());
 }
@@ -647,8 +633,7 @@ fn the_archive_of_a_swept_version_restores_it() {
         .assert()
         .success();
 
-    // The whole point of archiving rather than deleting: the old version can
-    // come back, folder name and contents intact.
+    // Archiving rather than deleting means the old version can come back intact.
     let restored = dir.path().join("restored");
     sevenz_rust2::decompress_file(tool.join("1.0.vmversion"), &restored).unwrap();
     assert_eq!(
@@ -706,8 +691,7 @@ fn list_shows_archived_and_unpacked_versions_oldest_first() {
     )
     .unwrap();
 
-    // Oldest first, archives above the versions still on disk, and 4.10 last
-    // because the ordering is numeric.
+    // Oldest first, archives above unpacked versions, 4.10 last.
     let order: Vec<&str> = rendered
         .lines()
         .filter_map(|line| line.strip_prefix("  "))
@@ -776,8 +760,7 @@ fn list_can_be_narrowed_to_one_state_or_one_folder() {
 fn list_reports_an_archive_the_database_has_never_seen() {
     let (dir, config) = isolated();
     let tool = tool_folder(dir.path(), "blender", &["2.0"]);
-    // An archive from an older machine, or one whose database was deleted:
-    // the file exists, so it should be listed even without a record.
+    // An archive with no database record must still be listed.
     std::fs::write(tool.join("1.0.vmversion"), b"pretend archive").unwrap();
 
     vmanager()
@@ -813,14 +796,9 @@ fn list_survives_a_folder_that_has_gone_missing() {
         .stdout(predicate::str::contains("unavailable"));
 }
 
-// --- the `current` link -----------------------------------------------------
-
 #[test]
 fn use_points_current_at_a_version_and_reports_it_back() {
-    // `isolated`, not a bare tempdir: setting a version now also opens the
-    // database (to look up hooks and regenerate shims), so this must not
-    // touch the real platform database like every other `--config`-bearing
-    // test avoids doing.
+    // `isolated`: setting a version opens the database, which must not be the real one.
     let (dir, config) = isolated();
     let tool = tool_folder(dir.path(), "node", &["18.20", "20.11"]);
 
@@ -944,8 +922,7 @@ fn the_current_link_is_not_swept_as_a_version() {
     let (dir, config) = isolated();
     let tool = tool_folder(dir.path(), "node", &["18.20", "20.11"]);
 
-    // Points at the version that will survive the sweep, so the assertions
-    // below aren't tangled up with the link going stale too.
+    // Points at the surviving version so the link does not also go stale.
     vmanager()
         .arg("use")
         .arg(&tool)
@@ -965,8 +942,7 @@ fn the_current_link_is_not_swept_as_a_version() {
         .assert()
         .success();
 
-    // Sweeping with keep=1 archives the single oldest *version* — the
-    // `current` link sitting beside them must never be mistaken for one.
+    // The `current` link beside the versions must never be mistaken for one.
     vmanager()
         .args(["run", "--config"])
         .arg(&config)
@@ -977,8 +953,6 @@ fn the_current_link_is_not_swept_as_a_version() {
     assert_eq!(link::current(&tool).unwrap().as_deref(), Some("20.11"));
     assert!(tool.join("20.11").is_dir());
 }
-
-// --- command shims and hooks ------------------------------------------------
 
 #[test]
 fn folder_add_creates_an_empty_shim_directory() {
@@ -1402,8 +1376,7 @@ fn shim_regenerate_rebuilds_a_cleared_shim_directory() {
 fn a_same_folder_exe_name_collision_names_both_paths_and_exits_with_failure() {
     let (dir, config) = isolated();
     let tool = tool_folder(dir.path(), "node", &["18.20"]);
-    // Two exes that both resolve to the `node` command: one at the version
-    // root, one in its `bin\`.
+    // Two exes resolving to `node`: one at the root, one in `bin\`.
     std::fs::create_dir_all(tool.join("18.20").join("bin")).unwrap();
     std::fs::write(tool.join("18.20").join("node.exe"), b"a").unwrap();
     std::fs::write(tool.join("18.20").join("bin").join("node.exe"), b"b").unwrap();
@@ -1427,8 +1400,7 @@ fn a_same_folder_exe_name_collision_names_both_paths_and_exits_with_failure() {
             ),
         );
 
-    // The link itself is still set — only the shim regeneration failed,
-    // loudly, after it.
+    // The link is still set; only the shim regeneration failed.
     assert_eq!(link::current(&tool).unwrap().as_deref(), Some("18.20"));
 }
 
@@ -1444,8 +1416,7 @@ fn a_dry_run_sweep_does_not_regenerate_shims() {
         .arg(&config)
         .assert()
         .success();
-    // Created empty by `folder add`; nothing has called `use` or a real
-    // `run` yet.
+    // Created empty by `folder add`.
     assert_eq!(std::fs::read_dir(tool.join("shim")).unwrap().count(), 0);
 
     vmanager()
@@ -1465,8 +1436,7 @@ fn a_dry_run_sweep_does_not_regenerate_shims() {
 fn run_recovers_the_shim_after_the_active_version_gets_archived() {
     let (dir, config) = isolated();
     let tool = dir.path().join("node");
-    // Deliberately different layouts, so the shim content genuinely has to
-    // change when discovery falls back from one to the other.
+    // Different layouts, so the shim content must change when discovery falls back.
     std::fs::create_dir_all(tool.join("18.20")).unwrap();
     std::fs::write(tool.join("18.20").join("tool.exe"), b"old").unwrap();
     std::fs::create_dir_all(tool.join("20.11").join("bin")).unwrap();
@@ -1493,8 +1463,7 @@ fn run_recovers_the_shim_after_the_active_version_gets_archived() {
         .assert()
         .success();
 
-    // Keeping only the newest archives 18.20 — the very version `current`
-    // points at.
+    // Keeping only the newest archives 18.20, the version `current` points at.
     vmanager()
         .args(["run", "--config"])
         .arg(&config)
@@ -1502,14 +1471,10 @@ fn run_recovers_the_shim_after_the_active_version_gets_archived() {
         .success()
         .stdout(predicate::str::contains("archived 18.20"));
 
-    // `current` is now dangling; discovery falls back to the newest
-    // unpacked version, 20.11, whose exe lives under `bin\` — and the shim
-    // is rewritten to match without anyone running `use` again first.
+    // `current` is dangling; discovery falls back to 20.11 and the shim is rewritten to match.
     let after = std::fs::read_to_string(tool.join("shim").join("tool.ps1")).unwrap();
     assert!(after.contains("current\\bin\\tool.exe"), "{after}");
 }
-
-// --- pinning versions per directory ----------------------------------------
 
 /// A registered tool folder plus an empty project directory to pin from.
 fn pinned_setup(
@@ -1752,7 +1717,7 @@ fn a_shim_launches_the_version_pinned_for_its_working_directory() {
     assert!(via_cmd(&nested).contains("node 1.0"));
     assert!(via_cmd(dir.path()).contains("node 2.0"));
 
-    // Hand-written pins in any shape TOML accepts are honoured…
+    // Hand-written pins in any shape TOML accepts are honoured...
     let edited = dir.path().join("edited");
     std::fs::create_dir_all(&edited).unwrap();
     std::fs::write(
@@ -1762,7 +1727,7 @@ fn a_shim_launches_the_version_pinned_for_its_working_directory() {
     .unwrap();
     assert!(launch(&edited).contains("node 1.0"));
 
-    // …and one the shim cannot read aborts instead of running `current`.
+    // ...and one the shim cannot read aborts instead of running `current`.
     std::fs::write(edited.join(".vmanagerversions"), "node = 1.0\n").unwrap();
     let output = launch(&edited);
     assert!(!output.contains("node 2.0"), "{output}");

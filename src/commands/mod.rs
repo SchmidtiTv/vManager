@@ -1,8 +1,4 @@
-//! Subcommand implementations.
-//!
-//! One module per subcommand. Each module exposes a clap `Args` struct — which
-//! [`crate::cli::Command`] embeds — and a `run` function taking the shared
-//! [`Context`].
+//! Subcommand implementations, one module per subcommand.
 
 pub mod completions;
 pub mod folder;
@@ -22,11 +18,7 @@ use crate::config::Config;
 use crate::db::Database;
 use crate::error::Result;
 
-/// State shared by every subcommand.
-///
-/// The config file is read on first use rather than up front, so commands that
-/// do not need it (`completions`, `--help`) keep working even when the file is
-/// missing or malformed.
+/// State shared by every subcommand; config is read lazily so `completions` works without it.
 pub struct Context {
     globals: GlobalArgs,
     config: OnceCell<(Config, PathBuf)>,
@@ -59,11 +51,7 @@ impl Context {
         self.load().map(|(_, path)| path.as_path())
     }
 
-    /// Open the SQLite database, creating and migrating it if necessary.
-    ///
-    /// Returned by value rather than cached: a connection is cheap, and
-    /// holding one open for the whole process would keep a write lock alive
-    /// longer than any single command needs it.
+    /// Returned by value: a held connection would keep a write lock alive.
     pub fn open_database(&self) -> Result<Database> {
         Database::open(&self.config()?.database_path()?)
     }

@@ -1,8 +1,4 @@
 //! Error type and process exit-code mapping.
-//!
-//! Commands return [`Result`]. `main` turns an [`Error`] into a diagnostic on
-//! stderr plus the exit code from [`Error::exit_code`], so callers and shell
-//! scripts can branch on *why* the run failed, not just *that* it failed.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -10,10 +6,7 @@ use std::process::ExitCode;
 /// Convenience alias used throughout the crate.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// Exit codes produced by the binary.
-///
-/// Kept small and stable on purpose: these are part of the CLI's public
-/// contract, so add variants rather than renumbering existing ones.
+/// Exit codes are part of the CLI contract: add variants, never renumber.
 pub mod exit {
     /// The command completed successfully.
     pub const SUCCESS: u8 = 0;
@@ -75,8 +68,7 @@ pub enum Error {
     #[error("{0}")]
     Shim(String),
 
-    /// A `.vmanagerversions` pin file could not be read, parsed or written,
-    /// or a pin could not be applied.
+    /// A `.vmanagerversions` pin file could not be read, parsed or written.
     #[error("{0}")]
     Pin(String),
 

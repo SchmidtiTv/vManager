@@ -1,4 +1,4 @@
-# cargo-deny configuration — https://embarkstudios.github.io/cargo-deny/
+# cargo-deny configuration - https://embarkstudios.github.io/cargo-deny/
 #
 # Run locally with:
 #   cargo install cargo-deny && cargo deny check
@@ -15,7 +15,7 @@ confidence-threshold = 0.9
 # code. Its own license (MIT) is set in Cargo.toml.
 private = { ignore = true }
 
-# Exactly the licenses present in the tree today — all permissive, all fine for
+# Exactly the licenses present in the tree today - all permissive, all fine for
 # commercial and closed-source distribution as long as notices are kept.
 # Deliberately not padded with licenses we do not use: a new dependency under
 # anything else should fail here and get a deliberate decision, not sail

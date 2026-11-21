@@ -1,13 +1,4 @@
-//! SQLite storage.
-//!
-//! The database is a single file under the data directory (see
-//! [`crate::config::Config::database_path`]). SQLite is linked in statically
-//! via `rusqlite`'s `bundled` feature, so there is no system dependency and no
-//! version skew between machines.
-//!
-//! Schema changes are additive migrations tracked by SQLite's own
-//! `user_version` pragma: append to [`MIGRATIONS`], never edit a shipped
-//! entry, and every existing database upgrades itself on the next open.
+//! SQLite storage; migrations are additive: append to [`MIGRATIONS`], never edit a shipped entry.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -22,7 +13,7 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Ordered schema migrations. The index + 1 is the resulting `user_version`.
 const MIGRATIONS: &[&str] = &[
-    // v1 — record of every archive written.
+    // v1 - record of every archive written.
     r#"
     CREATE TABLE archives (
         id            INTEGER PRIMARY KEY,
@@ -36,8 +27,7 @@ const MIGRATIONS: &[&str] = &[
 
     CREATE INDEX archives_created_at ON archives (created_at DESC);
     "#,
-    // v2 — the registry of folders `vmanager run` sweeps, and the link from an
-    // archive back to the folder whose version it holds.
+    // v2 - the registry of folders `vmanager run` sweeps, linked from archives.
     r#"
     CREATE TABLE folders (
         id       INTEGER PRIMARY KEY,
@@ -51,13 +41,7 @@ const MIGRATIONS: &[&str] = &[
 
     CREATE INDEX archives_folder_id ON archives (folder_id);
     "#,
-    // v3 — pre-hooks for command shims: `vmanager hook set <folder>
-    // <command> <script>`. Keyed by the folder's path rather than a
-    // `folder_id` foreign key: `vmanager use` (and the shim regeneration it
-    // triggers) works on a folder whether or not it is registered — see
-    // `commands::run::targets` for the same "does not require registration"
-    // pattern — so a hook must be settable the same way, before or without
-    // ever running `vmanager folder add`.
+    // v3 - hooks, keyed by folder path rather than `folder_id` so they work on unregistered folders.
     r#"
     CREATE TABLE hooks (
         id          INTEGER PRIMARY KEY,
@@ -70,8 +54,7 @@ const MIGRATIONS: &[&str] = &[
 
     CREATE INDEX hooks_folder_path ON hooks (folder_path);
     "#,
-    // v4 — every `.vmanagerversions` that `vmanager pin` has written, so
-    // `vmanager run` knows which files to read before archiving anything.
+    // v4 - every `.vmanagerversions` written by `vmanager pin`, read by `vmanager run` before archiving.
     r#"
     CREATE TABLE pin_files (
         id       INTEGER PRIMARY KEY,
@@ -81,11 +64,7 @@ const MIGRATIONS: &[&str] = &[
     "#,
 ];
 
-/// What the `archives` table remembers about one `.7z`.
-///
-/// The size of the archive is on disk to be read; what only the database knows
-/// is what went *into* it — how large the version was before compression, and
-/// how many files it held. That is what `vmanager list` reports.
+/// What the `archives` table remembers about one `.7z`: the pre-compression size and file count.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchiveRecord {
     /// The folder that was compressed.
@@ -112,12 +91,10 @@ pub struct FolderRecord {
     pub added_at: String,
 }
 
-/// One row of the `hooks` table: a pre-hook configured for a `(folder,
-/// command)` pair.
+/// One row of the `hooks` table: a pre-hook for a `(folder, command)` pair.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HookRecord {
-    /// The folder the hook applies to, canonicalized the same way a
-    /// registered folder's path is.
+    /// The folder the hook applies to, canonicalized like a registered folder's path.
     pub folder_path: PathBuf,
     /// The shim command name the hook runs ahead of, e.g. `node`.
     pub command: String,
@@ -196,8 +173,7 @@ impl Database {
             params![
                 summary.source.to_string_lossy(),
                 summary.archive.to_string_lossy(),
-                // SQLite integers are signed; the CHECK constraints keep
-                // these non-negative on the way back out.
+                                // SQLite integers are signed; CHECK constraints keep these non-negative.
                 summary.file_count as i64,
                 summary.source_bytes as i64,
                 summary.archive_bytes as i64,
@@ -208,8 +184,7 @@ impl Database {
         Ok(self.conn.last_insert_rowid())
     }
 
-    /// Point the record of the archive at `from` to its new path `to`, after
-    /// the file itself was renamed. An archive with no record is fine.
+    /// Point the record of the archive at `from` to its new path `to`; no record is fine.
     pub fn rename_archive(&self, from: &Path, to: &Path) -> Result<()> {
         self.conn.execute(
             "UPDATE archives SET archive_path = ?2 WHERE archive_path = ?1",
@@ -218,11 +193,7 @@ impl Database {
         Ok(())
     }
 
-    /// What is known about the archive at `path`, if anything.
-    ///
-    /// Returns `None` rather than an error for an archive with no record: a
-    /// `.7z` sitting next to a version folder is real whether or not this
-    /// database was the one that wrote it, so callers report what they can.
+    /// What is known about the archive at `path`; `None` for an archive this database never wrote.
     pub fn archive_at(&self, path: &Path) -> Result<Option<ArchiveRecord>> {
         Ok(self
             .conn
@@ -243,11 +214,7 @@ impl Database {
             .optional()?)
     }
 
-    /// Register a folder for `vmanager run` to sweep.
-    ///
-    /// Registering a folder that is already known updates its `keep` override
-    /// instead of failing; the returned flag says which happened, so the
-    /// command can report "registered" or "updated" accurately.
+    /// Register a folder; an already-known one has its `keep` updated, and the flag says which happened.
     pub fn add_folder(&self, path: &Path, keep: Option<u32>) -> Result<(i64, bool)> {
         let existing = self.folder_by_path(path)?;
 
@@ -285,8 +252,7 @@ impl Database {
             .optional()?)
     }
 
-    /// Unregister a folder. Nothing on disk is touched, and the archives it
-    /// produced keep their records — they simply lose the back-reference.
+    /// Unregister a folder; its archives keep their records but lose the back-reference.
     pub fn remove_folder(&self, path: &Path) -> Result<FolderRecord> {
         let record = self.folder_by_path(path)?.ok_or_else(|| Error::NotFound {
             kind: "registered folder",
@@ -307,8 +273,7 @@ impl Database {
         )? as u64)
     }
 
-    /// Configure the pre-hook for a `(folder, command)` pair, replacing
-    /// whatever it was set to before.
+    /// Configure the pre-hook for a `(folder, command)` pair, replacing any existing one.
     pub fn set_hook(&self, folder: &Path, command: &str, script: &Path) -> Result<()> {
         self.conn.execute(
             "INSERT INTO hooks (folder_path, command, script_path) VALUES (?1, ?2, ?3)
@@ -357,8 +322,7 @@ impl Database {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
-    /// Remember a pin file so `vmanager run` protects what it pins. Adding
-    /// one that is already known is a no-op.
+    /// Remember a pin file so `vmanager run` protects what it pins; a known one is a no-op.
     pub fn add_pin_file(&self, path: &Path) -> Result<()> {
         self.conn.execute(
             "INSERT INTO pin_files (path) VALUES (?1) ON CONFLICT (path) DO NOTHING",
@@ -401,8 +365,7 @@ impl Database {
         self.conn
             .execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;")?;
 
-        // WAL keeps readers from blocking the writer. In-memory databases
-        // report "memory" instead and that is fine.
+        // WAL keeps readers from blocking the writer; in-memory databases report "memory".
         let _mode: String = self
             .conn
             .query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
@@ -426,8 +389,7 @@ impl Database {
             let version = index + 1;
             tracing::debug!(version, "applying migration");
 
-            // Each migration is atomic: either the statements and the version
-            // bump both land, or neither does.
+            // Each migration is atomic with its version bump.
             let tx = self.conn.transaction()?;
             tx.execute_batch(migration)?;
             tx.pragma_update(None, "user_version", version as i64)?;
@@ -504,8 +466,7 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let id = folder_with_archive(&db, "/tools/blender", "/tools/blender/1.0.7z");
 
-        // A forced re-run writes the same archive path again; that must update
-        // the existing row rather than accumulate duplicates.
+        // A forced re-run writes the same archive path; update the row instead of duplicating.
         let mut second = summary("/tools/blender/1.0.7z");
         second.file_count = 99;
         db.record_archive(&second, Some(id)).unwrap();
@@ -537,8 +498,7 @@ mod tests {
     fn an_unrecorded_archive_is_none_rather_than_an_error() {
         let db = Database::open_in_memory().unwrap();
 
-        // A .7z from another machine still exists on disk; listing it should
-        // not fail just because this database never wrote it.
+        // An archive from another machine must still list.
         assert!(
             db.archive_at(Path::new("/tools/blender/9.9.7z"))
                 .unwrap()
@@ -607,8 +567,7 @@ mod tests {
 
         db.remove_folder(Path::new("/tools/blender")).unwrap();
 
-        // ON DELETE SET NULL rather than CASCADE: the .7z is still on disk, so
-        // its record should survive the registration that produced it.
+        // SET NULL rather than CASCADE: the .7z is still on disk, so its record survives.
         assert_eq!(db.archive_count_for_folder(id).unwrap(), 0);
         let orphans: i64 = db
             .conn
@@ -693,9 +652,7 @@ mod tests {
 
     #[test]
     fn a_hook_can_be_set_without_the_folder_being_registered() {
-        // `vmanager use` and its shim regeneration work on an unregistered
-        // folder too (see `commands::run::targets`), so a hook must be
-        // settable the same way.
+        // Hooks must be settable on unregistered folders, as `use` works on them too.
         let db = Database::open_in_memory().unwrap();
         db.set_hook(Path::new("/tools/nodejs"), "node", Path::new("/a.ps1"))
             .unwrap();

@@ -1,18 +1,4 @@
-//! The sweep: keep the newest few versions of a tool unpacked and compress the
-//! rest.
-//!
-//! This is what `vmanager run` does every day. For one registered folder the
-//! steps are:
-//!
-//! 1. list the version folders under it, oldest first ([`crate::version`]),
-//! 2. set aside the newest `keep` of them,
-//! 3. for every older one: write `<version>.vmversion` next to it, confirm the
-//!    archive really contains what was walked, and only then delete the
-//!    folder.
-//!
-//! The order matters: the delete is what frees the disk, and it happens last,
-//! after the archive is on disk and has been read back. A failure anywhere
-//! before that leaves the version folder untouched.
+//! The sweep: keep the newest few versions unpacked and archive the rest, deleting only after read-back.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -28,10 +14,7 @@ pub struct Options {
     pub archive: archive::Options,
     /// Work out what would happen and report it, changing nothing on disk.
     pub dry_run: bool,
-    /// Archive the old versions but leave the folders in place.
-    ///
-    /// Nothing is freed this way — it is an escape hatch for a first run,
-    /// when you want to see the archives before trusting the deletion.
+    /// Archive the old versions but leave the folders in place; frees nothing.
     pub keep_source: bool,
 }
 
@@ -50,9 +33,7 @@ pub struct Plan {
     pub victims: Vec<VersionFolder>,
     /// Child folders that are not versions and will not be touched.
     pub ignored: Vec<PathBuf>,
-    /// Versions that would otherwise be in [`Self::victims`], but a
-    /// `.vmanagerversions` still pins them. Always empty until
-    /// [`Self::protect`] is called — `plan` itself only knows the filesystem.
+    /// Victims a `.vmanagerversions` still pins; empty until [`Self::protect`] is called.
     pub protected: Vec<VersionFolder>,
 }
 
@@ -67,9 +48,7 @@ impl Plan {
         self.victims.is_empty()
     }
 
-    /// A copy of this plan with every victim named in `pinned` moved into
-    /// [`Self::protected`]. Names match exactly, the same string a pin file
-    /// stores; a pinned version the newest-few rule already keeps stays kept.
+    /// A copy of this plan with every victim named in `pinned` moved into [`Self::protected`].
     pub fn protect(self, pinned: &HashSet<String>) -> Plan {
         let (protected, victims) = self
             .victims
@@ -95,9 +74,7 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    /// Bytes the sweep gave back to the disk: the folder's contents, less the
-    /// archive that replaced them. Zero unless the folder was actually
-    /// deleted, since an archive alongside its source frees nothing.
+    /// Bytes given back to the disk: zero unless the folder was actually deleted.
     pub fn freed_bytes(&self) -> u64 {
         match self {
             Outcome::Archived {
@@ -129,8 +106,7 @@ pub fn plan(root: &Path, keep: u32) -> Result<Plan> {
     })
 }
 
-/// Where the archive for a version folder goes: `<version>.vmversion`
-/// alongside it, inside the registered folder.
+/// Where the archive for a version folder goes: `<version>.vmversion` beside it.
 pub fn destination(root: &Path, victim: &VersionFolder) -> PathBuf {
     root.join(format!("{}.{}", victim.name, archive::EXTENSION))
 }
@@ -142,9 +118,7 @@ pub struct Renamed {
     pub to: PathBuf,
 }
 
-/// Rename every `<name>.7z` directly in `root` — archives written before
-/// [`archive::EXTENSION`] existed — to `<name>.vmversion`. Fails, renaming
-/// nothing further, when the new name is already taken.
+/// Rename every `<name>.7z` in `root` to `<name>.vmversion`; fails when the new name is taken.
 pub fn rename_legacy_archives(root: &Path) -> Result<Vec<Renamed>> {
     let mut renamed = Vec::new();
     for entry in std::fs::read_dir(root)? {
@@ -171,12 +145,7 @@ pub fn rename_legacy_archives(root: &Path) -> Result<Vec<Renamed>> {
     Ok(renamed)
 }
 
-/// Archive one version folder and, unless told otherwise, delete it.
-///
-/// Returns [`Outcome::Skipped`] rather than an error when an archive of that
-/// name already exists: a sweep that runs daily will meet its own past output,
-/// and that is not a failure worth a non-zero exit code. `--force` overwrites
-/// instead.
+/// Archive one version folder and, unless told otherwise, delete it; an existing archive is skipped.
 pub fn sweep_one(root: &Path, victim: &VersionFolder, options: &Options) -> Result<Outcome> {
     let dest = destination(root, victim);
 
@@ -218,9 +187,7 @@ pub fn sweep_one(root: &Path, victim: &VersionFolder, options: &Options) -> Resu
     })
 }
 
-/// Unpack the archived version `name` back into `<root>\<name>` and, once
-/// the unpacked file count is confirmed, delete the `.vmversion` — the reverse of
-/// [`sweep_one`], with the delete again last. Returns the files unpacked.
+/// Unpack the archived version `name` back into `<root>\<name>`, then delete the `.vmversion`.
 pub fn restore(root: &Path, name: &str) -> Result<u64> {
     let archive = root.join(format!("{name}.{}", archive::EXTENSION));
     let folder = root.join(name);
@@ -237,12 +204,7 @@ pub fn restore(root: &Path, name: &str) -> Result<u64> {
     Ok(files)
 }
 
-/// Read the finished archive back and confirm it holds what was walked.
-///
-/// Only the 7z header is parsed — entry names and sizes live there, so this
-/// costs a seek and a small read rather than a full decompression. It catches
-/// a truncated or otherwise unusable archive *before* the source folder is
-/// deleted, which is the only moment the check is worth anything.
+/// Read the finished archive back and confirm it holds what was walked, before the source is deleted.
 pub fn verify(summary: &Summary) -> Result<()> {
     let archive = sevenz_rust2::Archive::open(&summary.archive).map_err(|err| {
         Error::Archive(format!(
@@ -318,8 +280,7 @@ mod tests {
 
     #[test]
     fn a_keep_of_zero_still_keeps_one() {
-        // Sweeping every version away would leave the tool unusable, so the
-        // floor is one — the config and the CLI both refuse 0 as well.
+        // The floor is one: sweeping every version would leave the tool unusable.
         let dir = tools(&["1.0", "2.0"]);
         let plan = plan(dir.path(), 0).unwrap();
         assert_eq!(victim_names(&plan), ["1.0"]);
@@ -504,8 +465,7 @@ mod tests {
             panic!("expected a skip, got {outcome:?}");
         };
         assert!(reason.contains("--force"), "{reason}");
-        // The point of skipping: neither the stale archive nor the folder is
-        // destroyed while the two disagree.
+        // Neither the stale archive nor the folder is destroyed while the two disagree.
         assert_eq!(
             std::fs::read(dir.path().join("1.0.vmversion")).unwrap(),
             b"not really an archive"
@@ -556,8 +516,7 @@ mod tests {
             archive::create(&plan.victims[0].path, &dest, &archive::Options::default()).unwrap();
         verify(&summary).expect("a freshly written archive should verify");
 
-        // Claim more files than the archive holds: this is the shape of a
-        // truncated write, and it must not be reported as a success.
+        // Claim more files than the archive holds, as a truncated write would.
         summary.file_count += 1;
         let err = verify(&summary).unwrap_err();
         assert!(err.to_string().contains("left alone"), "{err}");

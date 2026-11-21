@@ -1,10 +1,4 @@
-//! vManager — library half of the `vmanager` command line application.
-//!
-//! The binaries (`src/main.rs`, and `src/bin/vman.rs` under the shorter name)
-//! are deliberately thin: both call [`main`], which parses arguments, calls
-//! [`run`] and turns the result into an exit code. Keeping the logic in
-//! a library crate means integration tests and future front-ends can drive the
-//! same code without going through a process boundary.
+//! Library half of the `vmanager` CLI; both binaries delegate to [`main`].
 
 pub mod archive;
 pub mod cli;
@@ -29,8 +23,7 @@ use clap::Parser;
 use cli::Command;
 use commands::Context;
 
-/// The whole process for both binaries, `vmanager` and `vman`: parse, set up
-/// logging, run, and turn the result into an exit code.
+/// The whole process for both binaries: parse, set up logging, run, map the result to an exit code.
 pub fn main() -> ExitCode {
     // clap prints its own diagnostics and exits with 2 on a usage error.
     let cli = Cli::parse();
@@ -39,8 +32,7 @@ pub fn main() -> ExitCode {
 
     match run(cli) {
         Ok(()) => ExitCode::from(error::exit::SUCCESS),
-        // `vmanager list | head -1` closes stdout early; that is the
-        // pipeline working as intended, not a failure worth reporting.
+        // A closed stdout (`vmanager list | head -1`) is not a failure.
         Err(Error::Io(err)) if err.kind() == std::io::ErrorKind::BrokenPipe => {
             ExitCode::from(error::exit::SUCCESS)
         }
