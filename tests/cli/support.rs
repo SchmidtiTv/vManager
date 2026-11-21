@@ -57,3 +57,14 @@ pub fn pinned_setup(
 
     (dir, config, tool, project)
 }
+
+/// The shim for `command` inside `tool`'s shim folder.
+pub fn shim(tool: &std::path::Path, command: &str) -> std::path::PathBuf {
+    tool.join("shim")
+        .join(format!("{command}{}", std::env::consts::EXE_SUFFIX))
+}
+
+/// The bytes of the `vmshim` binary every shim is a copy of.
+pub fn shim_binary() -> Vec<u8> {
+    std::fs::read(assert_cmd::cargo::cargo_bin("vmshim")).unwrap()
+}

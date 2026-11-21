@@ -136,7 +136,7 @@ pub(super) fn sweep_folder(
 
 /// Rebuild a target's `shim\` against `current`, or the newest unpacked version.
 pub(super) fn regenerate_shims(ctx: &Context, _db: &Database, target: &Target) -> Result<()> {
-    let reports = shim::write_shims(&target.path)?;
+    let reports = shim::write_shims(&target.path, shim::shim_binary)?;
     if !ctx.is_quiet() && !reports.is_empty() {
         writeln!(
             std::io::stdout().lock(),

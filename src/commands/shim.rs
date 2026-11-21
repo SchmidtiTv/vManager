@@ -90,7 +90,7 @@ fn list(ctx: &Context, folder: &[PathBuf]) -> Result<()> {
             .unwrap_or(0);
 
         for entry in &entries {
-            let on_disk = shim_dir.join(format!("{}.ps1", entry.command)).is_file();
+            let on_disk = shim::shim_path(&shim_dir, &entry.command).is_file();
             writeln!(
                 out,
                 "  {:<width$}  -> current\\{}{}",
@@ -120,7 +120,7 @@ fn regenerate(ctx: &Context, folder: &[PathBuf]) -> Result<()> {
     let mut failed = 0u64;
 
     for target in &targets {
-        match shim::write_shims(target) {
+        match shim::write_shims(target, shim::shim_binary) {
             Ok(reports) => {
                 if quiet {
                     continue;

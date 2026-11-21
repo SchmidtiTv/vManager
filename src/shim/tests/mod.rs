@@ -1,12 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use super::render::render_script;
 use super::*;
 use crate::error::Error;
 use crate::link;
 
 mod discover;
-mod render;
+mod launch;
 mod write;
 
 /// A registered folder with one version holding the exes named; `current` is a plain directory for portability.
@@ -31,6 +30,13 @@ fn write_exes(dir: &Path, exes: &[&str]) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, b"stand-in exe").unwrap();
     }
+}
+
+/// A stand-in for the `vmshim` binary, holding `content`.
+fn fake_binary(root: &Path, content: &str) -> PathBuf {
+    let path = root.join("vmshim-under-test");
+    std::fs::write(&path, content).unwrap();
+    path
 }
 
 fn commands(entries: &[ExeEntry]) -> Vec<&str> {

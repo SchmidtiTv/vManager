@@ -1,4 +1,4 @@
-//! `.vmanagerversions`: plain TOML pins keyed by registered folder name, also parsed by shims.
+//! `.vmanagerversions`: plain TOML pins keyed by registered folder name, also read by shims at launch.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -53,7 +53,7 @@ pub fn parse(content: &str, path: &Path) -> Result<Pins> {
     }
 }
 
-/// A single path component; the shim template applies the same rule at launch.
+/// A single path component, so a pin can never name a path out of the tool folder.
 fn is_folder_name(name: &str) -> bool {
     !matches!(name, "" | "." | "..") && !name.contains(['/', '\\', ':'])
 }

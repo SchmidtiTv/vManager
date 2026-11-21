@@ -1,45 +1,39 @@
 use super::*;
 
 #[test]
-fn write_shims_creates_one_file_per_discovered_command() {
+fn write_shims_copies_the_binary_once_per_discovered_command() {
     let dir = tempfile::tempdir().unwrap();
     let root = tool(
         dir.path(),
         "22.16.0",
-        &["node.exe", "npm.exe"],
+        &["node.exe", "npm.cmd"],
         Some("22.16.0"),
     );
+    let binary = fake_binary(dir.path(), "shim v1");
 
-    let reports = write_shims(&root).unwrap();
+    let reports = write_shims(&root, || Ok(binary.clone())).unwrap();
     assert_eq!(reports.len(), 2);
     assert!(reports.iter().all(|r| r.outcome == ShimOutcome::Created));
 
     let shim_dir = root.join(SHIM_DIR_NAME);
-    assert!(shim_dir.join("node.ps1").is_file());
-    assert!(shim_dir.join("npm.ps1").is_file());
-
-    let launcher = std::fs::read_to_string(shim_dir.join("node.cmd")).unwrap();
-    assert!(launcher.starts_with(LAUNCHER_HEADER), "{launcher}");
-    assert!(
-        launcher.contains(r#"-File "%~dp0node.ps1" %*"#),
-        "{launcher}"
-    );
-    assert!(shim_dir.join("npm.cmd").is_file());
+    for command in ["node", "npm"] {
+        let content = std::fs::read_to_string(shim_path(&shim_dir, command)).unwrap();
+        assert_eq!(content, "shim v1");
+    }
 }
 
 #[test]
 fn regenerating_with_no_change_reports_unchanged_and_rewrites_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let root = tool(dir.path(), "1.0", &["tool.exe"], Some("1.0"));
+    let binary = fake_binary(dir.path(), "shim v1");
+    let shim = shim_path(&root.join(SHIM_DIR_NAME), "tool");
 
-    write_shims(&root).unwrap();
-    let before = std::fs::metadata(root.join(SHIM_DIR_NAME).join("tool.ps1"))
-        .unwrap()
-        .modified()
-        .unwrap();
+    write_shims(&root, || Ok(binary.clone())).unwrap();
+    let before = std::fs::metadata(&shim).unwrap().modified().unwrap();
 
     std::thread::sleep(std::time::Duration::from_millis(10));
-    let reports = write_shims(&root).unwrap();
+    let reports = write_shims(&root, || Ok(binary.clone())).unwrap();
 
     assert_eq!(
         reports,
@@ -48,35 +42,42 @@ fn regenerating_with_no_change_reports_unchanged_and_rewrites_nothing() {
             outcome: ShimOutcome::Unchanged,
         }]
     );
-    let after = std::fs::metadata(root.join(SHIM_DIR_NAME).join("tool.ps1"))
-        .unwrap()
-        .modified()
-        .unwrap();
+    let after = std::fs::metadata(&shim).unwrap().modified().unwrap();
     assert_eq!(before, after, "an unchanged shim must not be rewritten");
 }
 
 #[test]
-fn a_shim_generated_before_pinning_existed_is_rewritten_with_the_lookup() {
+fn a_new_shim_binary_replaces_every_shim() {
     let dir = tempfile::tempdir().unwrap();
     let root = tool(dir.path(), "1.0", &["tool.exe"], Some("1.0"));
-    let shim = ensure_dir(&root).unwrap().join("tool.ps1");
-    let old = format!("{HEADER}\n$Root = Split-Path -Parent $PSScriptRoot\n& $Exe @args\n");
-    std::fs::write(&shim, old).unwrap();
+    write_shims(&root, || Ok(fake_binary(dir.path(), "shim v1"))).unwrap();
 
-    write_shims(&root).unwrap();
+    let reports = write_shims(&root, || Ok(fake_binary(dir.path(), "shim v2"))).unwrap();
+    assert_eq!(reports[0].outcome, ShimOutcome::Updated);
 
-    let content = std::fs::read_to_string(&shim).unwrap();
-    assert!(content.contains(crate::pinfile::FILE_NAME), "{content}");
+    let shim_dir = root.join(SHIM_DIR_NAME);
+    let content = std::fs::read_to_string(shim_path(&shim_dir, "tool")).unwrap();
+    assert_eq!(content, "shim v2");
+    let leftovers: Vec<_> = std::fs::read_dir(&shim_dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .filter(|name| {
+            let name = name.to_string_lossy();
+            name.ends_with(".old") || name.ends_with(".new")
+        })
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
 }
 
 #[test]
-fn a_hand_dropped_script_is_never_clobbered() {
+fn a_hand_dropped_file_is_never_clobbered() {
     let dir = tempfile::tempdir().unwrap();
     let root = tool(dir.path(), "1.0", &["node.exe"], Some("1.0"));
     let shim_dir = ensure_dir(&root).unwrap();
-    std::fs::write(shim_dir.join("node.ps1"), "# hand-written, not ours\n").unwrap();
+    let mine = shim_path(&shim_dir, "node");
+    std::fs::write(&mine, "hand-written, not ours").unwrap();
 
-    let reports = write_shims(&root).unwrap();
+    let reports = write_shims(&root, || Ok(fake_binary(dir.path(), "shim v1"))).unwrap();
     assert_eq!(
         reports,
         [ShimReport {
@@ -85,12 +86,8 @@ fn a_hand_dropped_script_is_never_clobbered() {
         }]
     );
     assert_eq!(
-        std::fs::read_to_string(shim_dir.join("node.ps1")).unwrap(),
-        "# hand-written, not ours\n"
-    );
-    assert!(
-        !shim_dir.join("node.cmd").exists(),
-        "no launcher forwarding to a script vmanager did not write"
+        std::fs::read_to_string(&mine).unwrap(),
+        "hand-written, not ours"
     );
 }
 
@@ -98,24 +95,43 @@ fn a_hand_dropped_script_is_never_clobbered() {
 fn a_stale_generated_shim_is_removed_when_its_command_disappears() {
     let dir = tempfile::tempdir().unwrap();
     let root = tool(dir.path(), "1.0", &["node.exe", "npm.exe"], Some("1.0"));
-    write_shims(&root).unwrap();
+    let binary = fake_binary(dir.path(), "shim v1");
+    write_shims(&root, || Ok(binary.clone())).unwrap();
 
     // npm.exe is gone, as when a tool drops a binary between releases.
     std::fs::remove_file(root.join(link::LINK_NAME).join("npm.exe")).unwrap();
 
-    let reports = write_shims(&root).unwrap();
+    let reports = write_shims(&root, || Ok(binary.clone())).unwrap();
     assert!(
         reports
             .iter()
             .any(|r| r.command == "npm" && r.outcome == ShimOutcome::Removed)
     );
-    assert!(!root.join(SHIM_DIR_NAME).join("npm.ps1").exists());
-    assert!(!root.join(SHIM_DIR_NAME).join("npm.cmd").exists());
-    assert!(root.join(SHIM_DIR_NAME).join("node.ps1").exists());
-    assert!(root.join(SHIM_DIR_NAME).join("node.cmd").exists());
-    assert_eq!(
-        reports.iter().filter(|r| r.command == "npm").count(),
-        1,
-        "the launcher is not reported separately"
-    );
+    let shim_dir = root.join(SHIM_DIR_NAME);
+    assert!(!shim_path(&shim_dir, "npm").exists());
+    assert!(shim_path(&shim_dir, "node").exists());
+}
+
+#[test]
+fn legacy_script_shims_are_removed_but_hand_written_scripts_stay() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = tool(dir.path(), "1.0", &["node.exe"], Some("1.0"));
+    let shim_dir = ensure_dir(&root).unwrap();
+    std::fs::write(
+        shim_dir.join("node.ps1"),
+        format!("{LEGACY_HEADER}\n& $Exe\n"),
+    )
+    .unwrap();
+    std::fs::write(
+        shim_dir.join("node.cmd"),
+        format!("{LEGACY_LAUNCHER_HEADER}\r\n"),
+    )
+    .unwrap();
+    std::fs::write(shim_dir.join("deploy.ps1"), "# mine\n").unwrap();
+
+    write_shims(&root, || Ok(fake_binary(dir.path(), "shim v1"))).unwrap();
+
+    assert!(!shim_dir.join("node.ps1").exists());
+    assert!(!shim_dir.join("node.cmd").exists());
+    assert!(shim_dir.join("deploy.ps1").exists());
 }

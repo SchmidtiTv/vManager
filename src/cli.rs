@@ -13,7 +13,7 @@ Getting started:
   vmanager run --dry-run                  See what would be archived
   vmanager run                            Archive all but the newest versions
   vmanager use C:\\Tools\\Blender 4.3      Point `current` at a version
-  vmanager shim regenerate                Rebuild a folder's shim\\ scripts
+  vmanager shim regenerate                Rebuild a folder's command shims
   vmanager pin                            Pick tool versions for this directory
   vmanager schedule install               Run it daily at 03:00
   vmanager completions --help             Complete commands as you type them

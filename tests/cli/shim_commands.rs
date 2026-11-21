@@ -41,8 +41,8 @@ fn shim_regenerate_rebuilds_a_cleared_shim_directory() {
         .arg(&config)
         .assert()
         .success();
-    std::fs::remove_file(tool.join("shim").join("tool.ps1")).unwrap();
-    assert!(!tool.join("shim").join("tool.ps1").exists());
+    std::fs::remove_file(shim(&tool, "tool")).unwrap();
+    assert!(!shim(&tool, "tool").exists());
 
     vmanager()
         .args(["shim", "regenerate", "--folder"])
@@ -53,7 +53,7 @@ fn shim_regenerate_rebuilds_a_cleared_shim_directory() {
         .success()
         .stdout(predicate::str::contains("created"));
 
-    assert!(tool.join("shim").join("tool.ps1").is_file());
+    assert!(shim(&tool, "tool").is_file());
 }
 
 #[test]
@@ -134,8 +134,7 @@ fn run_recovers_the_shim_after_the_active_version_gets_archived() {
         .arg(&config)
         .assert()
         .success();
-    let before = std::fs::read_to_string(tool.join("shim").join("tool.ps1")).unwrap();
-    assert!(before.contains("current\\tool.exe"), "{before}");
+    assert!(shim(&tool, "tool").is_file());
 
     vmanager()
         .args(["folder", "add"])
@@ -155,7 +154,12 @@ fn run_recovers_the_shim_after_the_active_version_gets_archived() {
         .success()
         .stdout(predicate::str::contains("archived 18.20"));
 
-    // `current` is dangling; discovery falls back to 20.11 and the shim is rewritten to match.
-    let after = std::fs::read_to_string(tool.join("shim").join("tool.ps1")).unwrap();
-    assert!(after.contains("current\\bin\\tool.exe"), "{after}");
+    // `current` is dangling; discovery falls back to 20.11, whose exe lives under `bin\`.
+    assert!(shim(&tool, "tool").is_file());
+    vmanager()
+        .args(["shim", "list", "--config"])
+        .arg(&config)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("bin\\tool.exe"));
 }

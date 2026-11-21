@@ -40,7 +40,7 @@ steps:
       - cargo fmt --all --check
       - cargo clippy --locked --all-targets --all-features --target "$${TARGET}"
       - cargo build --locked --release --target "$${TARGET}"
-      - x86_64-w64-mingw32-objdump -p "target/$${TARGET}/release/vmanager.exe" "target/$${TARGET}/release/vman.exe" | grep -E 'file format|DLL Name'
+      - x86_64-w64-mingw32-objdump -p "target/$${TARGET}/release/vmanager.exe" "target/$${TARGET}/release/vman.exe" "target/$${TARGET}/release/vmshim.exe" | grep -E 'file format|DLL Name'
 
   # Reads Cargo metadata only — nothing is compiled.
   - name: deny

@@ -80,7 +80,7 @@ steps:
       - rustup target add "$${TARGET}"
       - cargo build --locked --release --target "$${TARGET}"
       - |
-        for exe in "target/$${TARGET}/release/vmanager.exe" "target/$${TARGET}/release/vman.exe"; do
+        for exe in "target/$${TARGET}/release/vmanager.exe" "target/$${TARGET}/release/vman.exe" "target/$${TARGET}/release/vmshim.exe"; do
           x86_64-w64-mingw32-objdump -p "$${exe}" | grep 'DLL Name'
           if x86_64-w64-mingw32-objdump -p "$${exe}" | grep -Ei 'DLL Name: (libwinpthread|libgcc_s|libstdc\+\+)'; then
             echo "$${exe} depends on a mingw runtime DLL."; exit 1

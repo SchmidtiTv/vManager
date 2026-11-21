@@ -30,7 +30,7 @@ fn discovers_exes_under_current_when_it_is_set() {
 }
 
 #[test]
-fn discovers_ps1_bat_sh_and_zsh_scripts_alongside_exes() {
+fn discovers_cmd_bat_ps1_sh_and_zsh_scripts_alongside_exes() {
     let dir = tempfile::tempdir().unwrap();
     let root = tool(
         dir.path(),
@@ -39,6 +39,7 @@ fn discovers_ps1_bat_sh_and_zsh_scripts_alongside_exes() {
             "node.exe",
             "deploy.ps1",
             "build.bat",
+            "corepack.cmd",
             "install.sh",
             "setup.zsh",
         ],
@@ -48,24 +49,26 @@ fn discovers_ps1_bat_sh_and_zsh_scripts_alongside_exes() {
     let entries = discover(&root).unwrap();
     assert_eq!(
         commands(&entries),
-        ["build", "deploy", "install", "node", "setup"]
+        ["build", "corepack", "deploy", "install", "node", "setup"]
     );
 }
 
 #[test]
-fn an_exe_and_a_script_with_the_same_stem_is_still_a_collision() {
+fn one_name_in_one_folder_picks_the_highest_priority_extension() {
     let dir = tempfile::tempdir().unwrap();
     let root = tool(
         dir.path(),
         "1.0",
-        &["install.exe", "install.ps1"],
+        &["install.ps1", "install.exe", "npm.ps1", "npm.cmd"],
         Some("1.0"),
     );
 
-    let err = discover(&root).unwrap_err();
-    assert!(matches!(err, Error::Shim(_)));
-    let message = err.to_string();
-    assert!(message.contains("install"), "{message}");
+    let entries = discover(&root).unwrap();
+    let relative: Vec<&str> = entries
+        .iter()
+        .map(|entry| entry.relative.as_str())
+        .collect();
+    assert_eq!(relative, ["install.exe", "npm.cmd"]);
 }
 
 #[test]

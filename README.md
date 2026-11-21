@@ -24,13 +24,14 @@ C:\Tools\Blender\   before                after
   4.10\   2.2 GiB   ->  4.10\          2.2 GiB
 ```
 
-Rust CLI, shipped as `vmanager` and `vman`. SQLite and 7z compression are
-compiled in; nothing else to install.
+Rust CLI, shipped as `vmanager` and `vman`, plus `vmshim`, the binary every
+command shim is a copy of. Keep all three in one folder. SQLite and 7z
+compression are compiled in; nothing else to install.
 
 ## Build
 
 ```sh
-cargo build --release      # target/release/vmanager and vman
+cargo build --release      # target/release/vmanager, vman and vmshim
 cargo install --path .
 ```
 
@@ -83,9 +84,12 @@ Exit codes: 0 ok, 1 failure, 2 bad args, 3 config, 4 not found, 5 database,
   One failing folder does not stop the others, but the exit code is non-zero.
 - **`current` link:** a junction (Windows) or symlink pointing at the selected
   version, so a fixed path on `PATH` follows `vmanager use`.
-- **Shims:** each registered folder has a `shim\` folder with a `<cmd>.ps1` and
-  `<cmd>.cmd` per executable found in `current` (or its `bin\`). Put `shim\` on
-  `PATH` once. Hand-written files in `shim\` are left alone.
+- **Shims:** each registered folder has a `shim\` folder with one `<cmd>.exe`
+  per command found in `current` (or its `bin\`): `.exe`, `.cmd`, `.bat`,
+  `.ps1`, `.sh` and `.zsh`, in that priority for the same name. Each shim is a
+  copy of `vmshim.exe` and resolves the version when it runs, so switching or
+  pinning never rewrites it. Put `shim\` on `PATH` once. Files vmanager did not
+  write (tracked in `shim\.vmanager-shims`) are left alone.
 - **Pins:** `vmanager pin` writes a `.vmanagerversions` file in the project:
 
   ```toml
