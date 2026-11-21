@@ -58,9 +58,6 @@ vmanager schedule install                      # run daily at 03:00
 | `folder remove <FOLDER>` | Unregister a folder; nothing on disk is touched |
 | `use <FOLDER> [<VERSION>] [--clear]` | Set, show or remove the `current` link |
 | `shim list\|regenerate [--folder <FOLDER>]` | Show or rewrite command shims |
-| `hook set <FOLDER> <COMMAND> <SCRIPT>` | Run a script before a shimmed command |
-| `hook remove <FOLDER> <COMMAND>` | Remove a hook |
-| `hook list [--folder <FOLDER>]` | Show hooks |
 | `pin [<TOOL> [<VERSION>]] [--clear]` | Pin versions for the current directory (menu without args) |
 | `schedule install\|uninstall\|status` | Manage the Windows Task Scheduler entry |
 | `completions [SHELL]` | Print a shell completion script |
@@ -89,7 +86,6 @@ Exit codes: 0 ok, 1 failure, 2 bad args, 3 config, 4 not found, 5 database,
 - **Shims:** each registered folder has a `shim\` folder with a `<cmd>.ps1` and
   `<cmd>.cmd` per executable found in `current` (or its `bin\`). Put `shim\` on
   `PATH` once. Hand-written files in `shim\` are left alone.
-- **Hooks:** a script run before a shimmed command; non-zero exit aborts it.
 - **Pins:** `vmanager pin` writes a `.vmanagerversions` file in the project:
 
   ```toml
@@ -114,7 +110,7 @@ Optional `config.toml` in `%APPDATA%\vmanager\` (Windows),
 | `compression_level` | `6` | LZMA2 level, 0-9 |
 | `compression_threads` | `1` | Compression threads |
 
-The database (tables `folders`, `archives`, `hooks`, `pin_files`) is migrated
+The database (tables `folders`, `archives`, `pin_files`) is migrated
 automatically. It is a record only; the files on disk are the source of truth.
 
 ## Development

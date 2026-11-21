@@ -52,6 +52,8 @@ pub(super) const MIGRATIONS: &[&str] = &[
         added_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
     );
     "#,
+    // v5 - hooks were removed; drop their table.
+    "DROP TABLE hooks;",
 ];
 
 impl Database {
