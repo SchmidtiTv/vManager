@@ -6,11 +6,9 @@ use vmanager::link;
 use crate::support::*;
 
 #[test]
-fn shim_list_shows_discovered_commands_and_hook_status() {
+fn shim_list_shows_discovered_commands() {
     let (dir, config) = isolated();
     let tool = tool_folder(dir.path(), "node", &["18.20"]);
-    let hook_script = dir.path().join("hook.ps1");
-    std::fs::write(&hook_script, "# hook\n").unwrap();
 
     vmanager()
         .arg("use")
@@ -21,28 +19,13 @@ fn shim_list_shows_discovered_commands_and_hook_status() {
         .assert()
         .success();
     vmanager()
-        .args(["hook", "set"])
-        .arg(&tool)
-        .arg("tool")
-        .arg(&hook_script)
-        .arg("--config")
-        .arg(&config)
-        .assert()
-        .success();
-
-    let canonical_hook = hook_script.canonicalize().unwrap();
-    vmanager()
         .args(["shim", "list", "--folder"])
         .arg(&tool)
         .arg("--config")
         .arg(&config)
         .assert()
         .success()
-        .stdout(predicate::str::contains("tool"))
-        .stdout(predicate::str::contains("hook:"))
-        .stdout(predicate::str::contains(
-            canonical_hook.display().to_string(),
-        ));
+        .stdout(predicate::str::contains("tool"));
 }
 
 #[test]

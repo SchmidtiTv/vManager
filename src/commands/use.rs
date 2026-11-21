@@ -68,14 +68,8 @@ pub fn run(args: &Args, ctx: &Context) -> Result<()> {
 
 /// Rebuild `<folder>/shim/` against `current`, or the newest unpacked version.
 pub fn regenerate_shims(ctx: &Context, folder: &std::path::Path) -> Result<()> {
-    let db = ctx.open_database()?;
-    let hooks = db
-        .hooks_for_folder(folder)?
-        .into_iter()
-        .map(|hook| (hook.command, hook.script_path))
-        .collect();
-
-    let reports = shim::write_shims(folder, &hooks)?;
+    let _db = ctx.open_database()?;
+    let reports = shim::write_shims(folder)?;
     if !ctx.is_quiet() && !reports.is_empty() {
         writeln!(
             std::io::stdout().lock(),

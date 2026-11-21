@@ -1,8 +1,6 @@
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use super::render::{parse_exe_marker, render_script};
-use super::write::is_generated;
+use super::render::render_script;
 use super::*;
 use crate::error::Error;
 use crate::link;

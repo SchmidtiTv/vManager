@@ -135,14 +135,8 @@ pub(super) fn sweep_folder(
 }
 
 /// Rebuild a target's `shim\` against `current`, or the newest unpacked version.
-pub(super) fn regenerate_shims(ctx: &Context, db: &Database, target: &Target) -> Result<()> {
-    let hooks = db
-        .hooks_for_folder(&target.path)?
-        .into_iter()
-        .map(|hook| (hook.command, hook.script_path))
-        .collect();
-
-    let reports = shim::write_shims(&target.path, &hooks)?;
+pub(super) fn regenerate_shims(ctx: &Context, _db: &Database, target: &Target) -> Result<()> {
+    let reports = shim::write_shims(&target.path)?;
     if !ctx.is_quiet() && !reports.is_empty() {
         writeln!(
             std::io::stdout().lock(),

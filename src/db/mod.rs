@@ -2,7 +2,6 @@
 
 mod archives;
 mod folders;
-mod hooks;
 mod migrations;
 mod pins;
 
@@ -11,7 +10,6 @@ mod tests;
 
 pub use archives::ArchiveRecord;
 pub use folders::FolderRecord;
-pub use hooks::HookRecord;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

@@ -52,7 +52,6 @@ pub fn run(cli: Cli) -> Result<()> {
         Command::Use(args) => commands::r#use::run(args, &ctx),
         Command::Schedule(args) => commands::schedule::run(args, &ctx),
         Command::Shim(args) => commands::shim::run(args, &ctx),
-        Command::Hook(args) => commands::hook::run(args, &ctx),
         Command::Pin(args) => commands::pin::run(args, &ctx),
         Command::Completions(args) => commands::completions::run(args, &ctx),
     }

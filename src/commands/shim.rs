@@ -1,6 +1,5 @@
 //! `vmanager shim` - inspect and rebuild generated command shims.
 
-use std::collections::HashMap;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -18,7 +17,7 @@ pub struct Args {
 
 #[derive(Debug, clap::Subcommand)]
 enum ShimCommand {
-    /// Show every shim, its target and whether a hook is attached
+    /// Show every shim, its target and whether it is written yet
     List {
         /// List only this folder; repeatable [default: every registered folder]
         #[arg(long, value_name = "FOLDER")]
@@ -55,14 +54,6 @@ fn targets(db: &Database, folder: &[PathBuf]) -> Result<Vec<PathBuf>> {
         .collect()
 }
 
-fn hooks_for(db: &Database, folder: &std::path::Path) -> Result<HashMap<String, PathBuf>> {
-    Ok(db
-        .hooks_for_folder(folder)?
-        .into_iter()
-        .map(|hook| (hook.command, hook.script_path))
-        .collect())
-}
-
 fn list(ctx: &Context, folder: &[PathBuf]) -> Result<()> {
     let db = ctx.open_database()?;
     let targets = targets(&db, folder)?;
@@ -77,7 +68,6 @@ fn list(ctx: &Context, folder: &[PathBuf]) -> Result<()> {
     }
 
     for target in &targets {
-        let hooks = hooks_for(&db, target)?;
         let entries = match shim::discover(target) {
             Ok(entries) => entries,
             Err(err) => {
@@ -101,13 +91,9 @@ fn list(ctx: &Context, folder: &[PathBuf]) -> Result<()> {
 
         for entry in &entries {
             let on_disk = shim_dir.join(format!("{}.ps1", entry.command)).is_file();
-            let hook = hooks
-                .get(&entry.command)
-                .map(|path| path.display().to_string())
-                .unwrap_or_else(|| "none".to_string());
             writeln!(
                 out,
-                "  {:<width$}  -> current\\{}{}  hook: {hook}",
+                "  {:<width$}  -> current\\{}{}",
                 entry.command,
                 entry.relative,
                 if on_disk { "" } else { "  (not written yet)" },
@@ -134,16 +120,7 @@ fn regenerate(ctx: &Context, folder: &[PathBuf]) -> Result<()> {
     let mut failed = 0u64;
 
     for target in &targets {
-        let hooks = match hooks_for(&db, target) {
-            Ok(hooks) => hooks,
-            Err(err) => {
-                eprintln!("error: {}: {err}", target.display());
-                failed += 1;
-                continue;
-            }
-        };
-
-        match shim::write_shims(target, &hooks) {
+        match shim::write_shims(target) {
             Ok(reports) => {
                 if quiet {
                     continue;

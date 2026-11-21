@@ -4,7 +4,6 @@ use crate::error::Error;
 
 mod archives;
 mod folders;
-mod hooks;
 mod migrations;
 mod pins;
 

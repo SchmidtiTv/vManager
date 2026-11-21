@@ -13,8 +13,7 @@ Getting started:
   vmanager run --dry-run                  See what would be archived
   vmanager run                            Archive all but the newest versions
   vmanager use C:\\Tools\\Blender 4.3      Point `current` at a version
-  vmanager shim regenerate                 Rebuild a folder's shim\\ scripts
-  vmanager hook set nodejs node setup.ps1  Run a script before `node` launches
+  vmanager shim regenerate                Rebuild a folder's shim\\ scripts
   vmanager pin                            Pick tool versions for this directory
   vmanager schedule install               Run it daily at 03:00
   vmanager completions --help             Complete commands as you type them
@@ -149,9 +148,6 @@ pub enum Command {
 
     /// Inspect or rebuild a folder's generated command shims
     Shim(crate::commands::shim::Args),
-
-    /// Configure the pre-hook a shim runs before its command
-    Hook(crate::commands::hook::Args),
 
     /// Pin tool versions for the current directory in `.vmanagerversions`
     Pin(crate::commands::pin::Args),

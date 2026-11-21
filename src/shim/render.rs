@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::{EXE_MARKER, HEADER, LAUNCHER_HEADER, SHIM_EXTENSION};
+use super::{HEADER, LAUNCHER_HEADER, SHIM_EXTENSION};
 use crate::link;
 
 /// Render `<command>.cmd`, handing the call to the `.ps1` beside it; Bypass applies to that script only.
@@ -8,13 +8,6 @@ pub(super) fn render_launcher(command: &str) -> String {
     format!(
         "{LAUNCHER_HEADER}\r\n@echo off\r\npowershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File \"%~dp0{command}.{SHIM_EXTENSION}\" %*\r\nexit /b %ERRORLEVEL%\r\n"
     )
-}
-
-pub(super) fn parse_exe_marker(content: &str) -> Option<String> {
-    content
-        .lines()
-        .find_map(|line| line.strip_prefix(EXE_MARKER))
-        .map(|value| value.trim_end().to_string())
 }
 
 /// Interpreter [`render_script`] uses for `.sh`/`.zsh` targets, which must be on `PATH`; PowerShell launches the rest.
@@ -33,13 +26,10 @@ fn interpreter_for(relative: &str) -> Option<&'static str> {
     }
 }
 
-/// Render `<command>.ps1`: resolve the target, run the hook first if configured, then forward `$args` and the exit code.
-pub(super) fn render_script(relative_exe: &str, hook: Option<&Path>) -> String {
+/// Render `<command>.ps1`: resolve the target, then forward `$args` and the exit code.
+pub(super) fn render_script(relative_exe: &str) -> String {
     let mut script = String::new();
     script.push_str(HEADER);
-    script.push('\n');
-    script.push_str(EXE_MARKER);
-    script.push_str(relative_exe);
     script.push('\n');
     script.push_str("$ErrorActionPreference = 'Stop'\n");
     script.push_str("$Root = Split-Path -Parent $PSScriptRoot\n");
@@ -49,23 +39,6 @@ pub(super) fn render_script(relative_exe: &str, hook: Option<&Path>) -> String {
         escape_single_quotes(relative_exe)
     ));
     script.push_str(&render_pin_lookup(relative_exe));
-
-    if let Some(hook) = hook {
-        script.push_str(&format!(
-            "$Hook = '{}'\n",
-            escape_single_quotes(&hook.display().to_string())
-        ));
-        script.push_str("try {\n");
-        script.push_str("    & $Hook @args\n");
-        script.push_str("} catch {\n");
-        script.push_str("    Write-Error \"pre-hook '$Hook' failed: $_\"\n");
-        script.push_str("    exit 1\n");
-        script.push_str("}\n");
-        script.push_str("if ($LASTEXITCODE -ne 0) {\n");
-        script.push_str("    Write-Error \"pre-hook '$Hook' exited with code $LASTEXITCODE\"\n");
-        script.push_str("    exit $LASTEXITCODE\n");
-        script.push_str("}\n");
-    }
 
     match interpreter_for(relative_exe) {
         Some(interpreter) => script.push_str(&format!("& {interpreter} $Exe @args\n")),

@@ -7,7 +7,6 @@ mod basics;
 mod config;
 mod current;
 mod folder;
-mod hooks;
 mod list;
 mod pin_launch;
 mod pins;
