@@ -33,7 +33,7 @@ crossterm = "0.29.0"
 directories = "6.0.0"
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
-sevenz-rust2 = { version = "0.25", default-features = false, features = ["compress", "util"] }
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["compress", "util"] }
 thiserror = "2.0.21"
 toml = "1.2.2"
 tracing = "0.1.44"
